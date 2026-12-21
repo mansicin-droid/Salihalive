@@ -91,12 +91,9 @@ import com.example.domain.model.ServerConfig
 import com.example.domain.model.ThemeMode
 import com.example.ui.theme.ChatShapes
 import com.example.ui.theme.LumenTheme
+import com.example.ui.voice.GeminiLiveSessionManager
 import com.example.ui.voice.VoiceChatOverlay
 import com.example.ui.voice.VoicePhase
-import com.example.ui.voice.VoiceSessionManager
-import com.example.ui.voice.extractReadySpeechSentences
-import com.example.ui.voice.naturalThinkingFillers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -182,7 +179,9 @@ fun ChatScreen(
 
     val copiedText = stringResource(id = R.string.chat_copied)
     val shareChooserTitle = stringResource(id = R.string.chat_share_chooser)
-    val codeSpokenPlaceholder = stringResource(id = R.string.voice_code_spoken_placeholder)
+    val missingGeminiKeyMsg = stringResource(id = R.string.voice_error_missing_key)
+    val audioInitErrorMsg = stringResource(id = R.string.voice_error_audio_init)
+    val liveConnectionErrorMsg = stringResource(id = R.string.voice_error_connection)
     val serverSavedText = stringResource(id = R.string.server_saved_toast)
     val liveDisclaimerText = stringResource(id = R.string.server_live_disclaimer)
     val demoDisclaimerText = stringResource(id = R.string.chat_disclaimer)
@@ -190,158 +189,55 @@ fun ChatScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showServerSheet by remember { mutableStateOf(false) }
 
-    // Lumen Live (animasyonlu sürekli dinlemeli sesli sohbet) durumu
+    // Gerçek zamanlı Gemini Live WebSocket sesli sohbet durumu
     var isVoiceOpen by remember { mutableStateOf(false) }
     var voicePhase by remember { mutableStateOf(VoicePhase.IDLE) }
     var isVoiceMuted by remember { mutableStateOf(false) }
     var voiceAudioLevel by remember { mutableFloatStateOf(0f) }
-    var voiceLiveTranscript by remember { mutableStateOf("") }
     var voiceCaption by remember { mutableStateOf("") }
-    var waitingForVoiceReply by remember { mutableStateOf(false) }
-    var voiceActiveReplyId by remember { mutableStateOf<String?>(null) }
-    var voiceSpokenCursor by remember { mutableStateOf(0) }
-    var voiceFillerIndex by remember { mutableStateOf(0) }
+    var voiceErrorMessage by remember { mutableStateOf<String?>(null) }
 
-    val latestVoiceOpen by rememberUpdatedState(isVoiceOpen)
-    val latestVoiceMuted by rememberUpdatedState(isVoiceMuted)
-    val latestVoicePrompt by rememberUpdatedState(onVoicePrompt)
-
-    val voiceManager = remember(context) {
-        VoiceSessionManager(
-            context = context,
-            onRmsChanged = { level -> voiceAudioLevel = level },
-            onPartialTranscript = { partial -> voiceLiveTranscript = partial },
-            onFinalTranscript = { finalText ->
-                voiceLiveTranscript = finalText
-                voiceCaption = finalText
-                voiceActiveReplyId = null
-                voiceSpokenCursor = 0
-                waitingForVoiceReply = true
-                voicePhase = VoicePhase.THINKING
-                latestVoicePrompt(finalText)
-            },
-            onListeningStateChanged = { listening ->
-                if (listening && latestVoiceOpen && !latestVoiceMuted && !waitingForVoiceReply) {
-                    voicePhase = VoicePhase.LISTENING
-                }
-            },
-            onSpeakingStarted = {
-                if (latestVoiceOpen && !latestVoiceMuted) {
-                    voicePhase = VoicePhase.SPEAKING
-                }
-            },
-            onSpeakingFinished = {
-                if (latestVoiceOpen && !latestVoiceMuted) {
-                    waitingForVoiceReply = false
-                    voiceActiveReplyId = null
-                    voiceSpokenCursor = 0
-                    voiceLiveTranscript = ""
-                    voicePhase = VoicePhase.LISTENING
-                }
-            },
-            onUnavailable = {
-                voicePhase = VoicePhase.UNAVAILABLE
-            },
-            onSoftError = {
-                voiceLiveTranscript = ""
-            }
+    val voiceContext = remember(context) { context.applicationContext ?: context }
+    val liveSessionManager = remember(voiceContext) {
+        GeminiLiveSessionManager(
+            context = voiceContext,
+            onPhaseChanged = { phase -> voicePhase = phase },
+            onAudioLevelChanged = { level -> voiceAudioLevel = level },
+            onCaptionChanged = { caption -> voiceCaption = caption },
+            onError = { message -> voiceErrorMessage = message },
+            missingKeyMessage = missingGeminiKeyMsg,
+            audioInitErrorMessage = audioInitErrorMsg,
+            connectionErrorMessage = liveConnectionErrorMsg
         )
     }
 
-    // Ekran kapanınca mikrofon ve TTS kaynaklarını serbest bırak
-    DisposableEffect(voiceManager) {
-        onDispose { voiceManager.release() }
+    // Ekran kapanınca WebSocket, mikrofon, AEC ve AudioTrack kaynaklarını serbest bırak
+    DisposableEffect(liveSessionManager) {
+        onDispose { liveSessionManager.release() }
     }
 
-    // Sesli sohbet açıldığında/kapandığında veya konuşma bittiğinde sürekli dinlemeye geç
-    LaunchedEffect(isVoiceOpen, voicePhase, isVoiceMuted) {
-        if (!isVoiceOpen) {
-            voiceManager.stopListening()
-            voiceManager.stopSpeaking()
-        } else if (isVoiceMuted) {
-            voiceManager.stopListening()
-        } else if (voicePhase == VoicePhase.LISTENING) {
-            voiceManager.startListening()
-        }
+    fun startLiveSession() {
+        voiceErrorMessage = null
+        voiceCaption = ""
+        voiceAudioLevel = 0f
+        isVoiceMuted = false
+        voicePhase = VoicePhase.CONNECTING
+        liveSessionManager.start(muted = false)
     }
 
-    // Konuşma sırasında küreye organik nefes/ritim titreşimi ver
-    LaunchedEffect(isVoiceOpen, voicePhase) {
-        if (isVoiceOpen && voicePhase == VoicePhase.SPEAKING) {
-            var tick = 0
-            while (true) {
-                val wave = 0.42f + 0.34f * kotlin.math.abs(kotlin.math.sin(tick * 0.45f)) +
-                    0.12f * kotlin.math.sin(tick * 1.3f)
-                voiceAudioLevel = wave.coerceIn(0.25f, 0.92f)
-                tick++
-                delay(70L)
-            }
-        }
-    }
-
-    // Model düşünürken ~650ms içinde doğal bir "hmm, bir saniye..." tepkisi ver
-    LaunchedEffect(isVoiceOpen, waitingForVoiceReply, uiState.isThinking) {
-        if (isVoiceOpen && waitingForVoiceReply && uiState.isThinking) {
-            voiceManager.beginReplyTurn()
-            delay(650L)
-            if (isVoiceOpen && waitingForVoiceReply && uiState.isThinking && !isVoiceMuted) {
-                val filler = naturalThinkingFillers[voiceFillerIndex % naturalThinkingFillers.size]
-                voiceFillerIndex++
-                voiceCaption = filler
-                voiceManager.speakFiller(filler)
-            }
-        }
-    }
-
-    // Akan AI yanıtını cümle cümle gecikmesiz seslendir (Gemini Live hissi)
-    val latestAssistantForVoice = uiState.messages.lastOrNull { it.role == MessageRole.ASSISTANT }
-    LaunchedEffect(
-        isVoiceOpen,
-        waitingForVoiceReply,
-        uiState.isThinking,
-        uiState.isGenerating,
-        latestAssistantForVoice?.id,
-        latestAssistantForVoice?.content
-    ) {
-        if (!isVoiceOpen || !waitingForVoiceReply) return@LaunchedEffect
-        val assistant = latestAssistantForVoice ?: return@LaunchedEffect
-
-        if (voiceActiveReplyId != assistant.id) {
-            voiceActiveReplyId = assistant.id
-            voiceSpokenCursor = 0
-            voiceManager.beginReplyTurn()
-        }
-
-        val streamDone = !uiState.isThinking && !uiState.isGenerating
-        if (assistant.content.isNotBlank()) {
-            val (readySentences, newCursor) = extractReadySpeechSentences(
-                rawText = assistant.content,
-                alreadyConsumed = voiceSpokenCursor,
-                flushRemainder = streamDone,
-                codePlaceholder = codeSpokenPlaceholder
-            )
-            if (readySentences.isNotEmpty()) {
-                voiceSpokenCursor = newCursor
-                voiceCaption = assistant.content
-                voicePhase = VoicePhase.SPEAKING
-                readySentences.forEach { sentence ->
-                    voiceManager.enqueueSentence(sentence)
-                }
-            }
-        }
-
-        if (streamDone && (assistant.content.isNotBlank() || !uiState.isThinking)) {
-            voiceManager.markReplyStreamComplete()
-        }
+    fun closeLiveSession() {
+        liveSessionManager.stop()
+        isVoiceOpen = false
+        isVoiceMuted = false
+        voiceAudioLevel = 0f
+        voiceCaption = ""
+        voiceErrorMessage = null
+        voicePhase = VoicePhase.IDLE
     }
 
     // Geri tuşu önce sesli sohbet ekranını kapatsın
     BackHandler(enabled = isVoiceOpen) {
-        isVoiceOpen = false
-        waitingForVoiceReply = false
-        voicePhase = VoicePhase.IDLE
-        voiceLiveTranscript = ""
-        voiceCaption = ""
+        closeLiveSession()
     }
 
     // Çalışma zamanı mikrofon izni (RECORD_AUDIO)
@@ -349,10 +245,12 @@ fun ChatScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         isVoiceOpen = true
-        isVoiceMuted = false
-        voiceLiveTranscript = ""
-        voiceCaption = ""
-        voicePhase = if (granted) VoicePhase.LISTENING else VoicePhase.PERMISSION_DENIED
+        if (granted) {
+            startLiveSession()
+        } else {
+            voiceErrorMessage = null
+            voicePhase = VoicePhase.PERMISSION_DENIED
+        }
     }
 
     val openVoiceMode: () -> Unit = {
@@ -364,16 +262,14 @@ fun ChatScreen(
         }.getOrDefault(false)
         if (hasPermission) {
             isVoiceOpen = true
-            isVoiceMuted = false
-            voiceLiveTranscript = ""
-            voiceCaption = ""
-            voicePhase = VoicePhase.LISTENING
+            startLiveSession()
         } else {
             runCatching {
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }.onFailure {
+            }.onFailure { err ->
                 isVoiceOpen = true
-                voicePhase = VoicePhase.UNAVAILABLE
+                voiceErrorMessage = err.localizedMessage ?: audioInitErrorMsg
+                voicePhase = VoicePhase.ERROR
             }
         }
     }
@@ -600,9 +496,12 @@ fun ChatScreen(
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_TEXT, text)
                                     }
-                                    context.startActivity(
-                                        Intent.createChooser(shareIntent, shareChooserTitle)
-                                    )
+                                    val chooser = Intent.createChooser(shareIntent, shareChooserTitle).apply {
+                                        if (context !is android.app.Activity) {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    }
+                                    runCatching { context.startActivity(chooser) }
                                 },
                                 onRegenerate = onRegenerateMessage,
                                 onEdit = onEditMessage,
@@ -658,9 +557,11 @@ fun ChatScreen(
                     onSendClick = onSendClick,
                     onStopClick = onStopClick,
                     onAttachClick = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
+                        runCatching {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
                     },
                     onRemoveAttachment = onRemoveImage,
                     onMicClick = openVoiceMode,
@@ -694,40 +595,28 @@ fun ChatScreen(
         phase = voicePhase,
         audioLevel = voiceAudioLevel,
         isMuted = isVoiceMuted,
-        liveTranscript = voiceLiveTranscript,
         captionText = voiceCaption,
+        errorMessage = voiceErrorMessage,
         onToggleMute = {
             isVoiceMuted = !isVoiceMuted
-            if (isVoiceMuted) {
-                voiceManager.stopListening()
-                voiceManager.stopSpeaking()
-                voicePhase = VoicePhase.MUTED
-            } else {
-                voiceLiveTranscript = ""
-                voicePhase = VoicePhase.LISTENING
-            }
+            liveSessionManager.setMuted(isVoiceMuted)
         },
         onInterruptClick = {
-            voiceManager.stopSpeaking()
-            onStopClick()
-            waitingForVoiceReply = false
-            voiceActiveReplyId = null
-            voiceSpokenCursor = 0
-            isVoiceMuted = false
-            voiceLiveTranscript = ""
-            voicePhase = VoicePhase.LISTENING
+            liveSessionManager.interruptPlayback()
+        },
+        onRetryClick = {
+            openVoiceMode()
         },
         onRequestPermission = {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            runCatching {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }.onFailure { err ->
+                voiceErrorMessage = err.localizedMessage ?: audioInitErrorMsg
+                voicePhase = VoicePhase.ERROR
+            }
         },
         onClose = {
-            isVoiceOpen = false
-            waitingForVoiceReply = false
-            voiceActiveReplyId = null
-            voiceSpokenCursor = 0
-            voicePhase = VoicePhase.IDLE
-            voiceLiveTranscript = ""
-            voiceCaption = ""
+            closeLiveSession()
         }
     )
     }

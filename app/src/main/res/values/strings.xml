@@ -67,24 +67,25 @@
     <string name="chat_share_chooser">Mesajı paylaş</string>
     <string name="chat_error_title">Bağlantı simülasyonu</string>
 
-    <!-- Animasyonlu Sesli Sohbet (Saliha Live) -->
+    <!-- Gerçek Zamanlı Sesli Sohbet (Gemini Live) -->
     <string name="voice_live_title">Saliha Live</string>
-    <string name="voice_phase_listening">Dinliyorum…</string>
-    <string name="voice_phase_thinking">Düşünüyor…</string>
+    <string name="voice_phase_connecting">Bağlanıyor…</string>
+    <string name="voice_phase_listening">Dinliyor…</string>
     <string name="voice_phase_speaking">Konuşuyor…</string>
     <string name="voice_phase_muted">Mikrofon kapalı</string>
-    <string name="voice_phase_idle">Konuşmak için dokun</string>
+    <string name="voice_phase_idle">Hazır</string>
+    <string name="voice_phase_error">Bağlantı hatası</string>
     <string name="voice_phase_permission_title">Mikrofon izni gerekli</string>
-    <string name="voice_phase_permission_desc">Sürekli dinlemeli sesli sohbet için mikrofon erişimine izin vermeniz gerekiyor.</string>
+    <string name="voice_phase_permission_desc">Gerçek zamanlı sesli sohbet için mikrofon erişimine izin vermeniz gerekiyor.</string>
     <string name="voice_grant_permission">İzin ver</string>
-    <string name="voice_unavailable">Bu cihazda ses tanıma servisi kullanılamıyor.</string>
-    <string name="voice_hint_speak">Sözünüz bitince yanıt otomatik olarak sesli okunur ve tekrar dinlemeye geçilir.</string>
+    <string name="voice_hint_speak">Doğal şekilde konuşabilirsiniz; istediğiniz an sözünü kesebilirsiniz.</string>
     <string name="voice_mute">Mikrofonu kapat</string>
     <string name="voice_unmute">Mikrofonu aç</string>
     <string name="voice_interrupt">Sözü kes</string>
     <string name="voice_close">Sesli sohbeti kapat</string>
-    <string name="voice_code_spoken_placeholder">Kod bloğu ekranda gösteriliyor.</string>
-    <string name="voice_error_generic">Ses algılanamadı, tekrar dinleniyor…</string>
+    <string name="voice_error_missing_key">GEMINI_API_KEY eksik. Lütfen AI Studio Secrets panelinden GEMINI_API_KEY anahtarını ekleyin.</string>
+    <string name="voice_error_audio_init">Mikrofon veya ses çıkışı başlatılamadı.</string>
+    <string name="voice_error_connection">Sunucuya bağlanılamadı. İnternet bağlantınızı ve API anahtarını kontrol edin.</string>
 
     <!-- Aşama 4 Sunucu Bağlantısı & Streaming -->
     <string name="server_sheet_title">Sunucu Bağlantısı</string>
