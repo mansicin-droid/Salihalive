@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- Şifreli API anahtarları bulut yedeğinden hariç tutulur -->
+        <exclude domain="sharedpref" path="lumen_secure_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <!-- Şifreli API anahtarları cihaz aktarımından hariç tutulur -->
+        <exclude domain="sharedpref" path="lumen_secure_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

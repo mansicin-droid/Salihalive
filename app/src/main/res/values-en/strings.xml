@@ -1,0 +1,175 @@
+<resources>
+    <string name="app_name">Saliha AI</string>
+    <string name="app_tagline">Personal AI assistant created by Uğur</string>
+
+    <!-- Stage 1 Setup Screen -->
+    <string name="stage_one_badge">Stage 1 · Foundation</string>
+    <string name="stage_one_title">Lumen is ready</string>
+    <string name="stage_one_subtitle">The foundation for a modern, fluid, and secure chat client connected to your own AI server is set up.</string>
+    <string name="stage_one_stack_preview">Plus Jakarta Sans · Inter · JetBrains Mono</string>
+    <string name="stage_one_next_hint">Next step: Theme, color palette, and typography system</string>
+    <string name="app_logo_content_description">Lumen app logo</string>
+
+    <!-- Stage 2 Theme Showcase -->
+    <string name="stage_two_badge">Stage 2 · Theme System</string>
+    <string name="stage_two_title">Lumen Design Language</string>
+    <string name="stage_two_subtitle">Animated dark/light themes, custom typography scale, and syntax highlighting tokens are ready.</string>
+    <string name="theme_section_mode">Theme Mode</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">System</string>
+    <string name="theme_section_font_size">Text Size</string>
+    <string name="font_size_compact">Small</string>
+    <string name="font_size_normal">Normal</string>
+    <string name="font_size_large">Large</string>
+    <string name="theme_section_palette">Color &amp; Accent Palette</string>
+    <string name="theme_section_preview">Sample Chat &amp; Code Preview</string>
+    <string name="theme_sample_user_msg">How does Lumen look?</string>
+    <string name="theme_sample_ai_msg">Deep obsidian surfaces, blue-violet-pink luminous accents, and crisp Inter typography designed for effortless reading.</string>
+    <string name="theme_sample_code_lang">kotlin</string>
+    <string name="stage_two_next_hint">Next step: Chat screen UI (Stage 3)</string>
+
+    <!-- Stage 3 Chat Screen -->
+    <string name="chat_default_title">New chat</string>
+    <string name="chat_demo_model">Ready</string>
+    <string name="chat_input_placeholder">Message Saliha…</string>
+    <string name="chat_thinking">Thinking…</string>
+    <string name="chat_copied">Copied to clipboard</string>
+    <string name="chat_scroll_to_bottom">Scroll to bottom</string>
+    <string name="chat_attach_image">Attach image</string>
+    <string name="chat_remove_image">Remove image</string>
+    <string name="chat_voice_input">Voice input</string>
+    <string name="chat_voice_coming_soon">Voice dictation will be enabled in a later stage.</string>
+    <string name="chat_menu_coming_soon">History drawer will be added in Stage 5.</string>
+    <string name="chat_open_menu">Open menu</string>
+    <string name="chat_toggle_theme">Toggle theme</string>
+    <string name="chat_load_demo">Load demo chat</string>
+    <string name="chat_editing_banner">Editing message</string>
+    <string name="chat_cancel_edit">Cancel edit</string>
+    <string name="chat_copied_code">Copied</string>
+    <string name="chat_ai_label">Saliha</string>
+    <string name="chat_disclaimer">I\'m Saliha — created by dad Uğur.</string>
+    <string name="chat_empty_greeting">Hello, I\'m Saliha</string>
+    <string name="chat_empty_subtitle">Created by dad Uğur. How can I help today?</string>
+    <string name="suggestion_code_title">Write &amp; explain code</string>
+    <string name="suggestion_code_subtitle">Build a Kotlin Flow example</string>
+    <string name="suggestion_code_prompt">Write a simple countdown timer using Kotlin Flow and explain it step by step.</string>
+    <string name="suggestion_compare_title">Compare in a table</string>
+    <string name="suggestion_compare_subtitle">Room vs DataStore</string>
+    <string name="suggestion_compare_prompt">Compare Room and DataStore in Android using a Markdown table.</string>
+    <string name="suggestion_plan_title">Draft architecture</string>
+    <string name="suggestion_plan_subtitle">MVVM + Clean Architecture</string>
+    <string name="suggestion_plan_prompt">Summarize the MVVM + Clean Architecture layers for a Jetpack Compose project.</string>
+    <string name="suggestion_write_title">Email draft</string>
+    <string name="suggestion_write_subtitle">Crisp project update</string>
+    <string name="suggestion_write_prompt">Write a concise team announcement email for the first release of our mobile chat app.</string>
+    <string name="chat_message_options">Message options</string>
+    <string name="chat_share_chooser">Share message</string>
+    <string name="chat_error_title">Connection simulation</string>
+
+    <!-- Animated Voice Chat (Saliha Live) -->
+    <string name="voice_live_title">Saliha Live</string>
+    <string name="voice_phase_listening">Listening…</string>
+    <string name="voice_phase_thinking">Thinking…</string>
+    <string name="voice_phase_speaking">Speaking…</string>
+    <string name="voice_phase_muted">Microphone muted</string>
+    <string name="voice_phase_idle">Tap to speak</string>
+    <string name="voice_phase_permission_title">Microphone permission required</string>
+    <string name="voice_phase_permission_desc">Please allow microphone access to use continuous animated voice chat.</string>
+    <string name="voice_grant_permission">Grant permission</string>
+    <string name="voice_unavailable">Speech recognition is unavailable on this device.</string>
+    <string name="voice_hint_speak">When you finish speaking, replies are read aloud and listening resumes automatically.</string>
+    <string name="voice_mute">Mute microphone</string>
+    <string name="voice_unmute">Unmute microphone</string>
+    <string name="voice_interrupt">Interrupt</string>
+    <string name="voice_close">Close voice chat</string>
+    <string name="voice_code_spoken_placeholder">Code block is shown on screen.</string>
+    <string name="voice_error_generic">Could not catch that, listening again…</string>
+
+    <!-- Stage 4 Server Connection & Streaming -->
+    <string name="server_sheet_title">Server Connection</string>
+    <string name="server_sheet_subtitle">Connect your free self-hosted server (Ollama, LM Studio) or any OpenAI-compatible API.</string>
+    <string name="server_presets_label">Quick presets</string>
+    <string name="server_preset_nvidia">NVIDIA NIM (Free)</string>
+    <string name="server_preset_ollama">Ollama (Local)</string>
+    <string name="server_preset_lmstudio">LM Studio</string>
+    <string name="server_nvidia_hint">API key is loaded automatically from AI Studio Secrets (NVIDIA_API_KEY).</string>
+    <string name="server_auto_model_title">Auto model selection</string>
+    <string name="server_auto_model_desc">Picks the best free NVIDIA model per message (Fast, Coding, Reasoning, Vision, Translate, Writing).</string>
+    <string name="model_cat_fast">Fast</string>
+    <string name="model_cat_reasoning">Reasoning</string>
+    <string name="model_cat_coding">Coding</string>
+    <string name="model_cat_vision">Vision</string>
+    <string name="model_cat_translate">Translate</string>
+    <string name="model_cat_writing">Writing</string>
+    <string name="server_base_url_label">Base URL</string>
+    <string name="server_base_url_hint">https://my-server.com</string>
+    <string name="server_api_format_label">API format</string>
+    <string name="server_format_openai">OpenAI compatible</string>
+    <string name="server_format_ollama">Ollama</string>
+    <string name="server_format_custom">Custom</string>
+    <string name="server_model_label">Model name</string>
+    <string name="server_model_hint">e.g. llama3.2, qwen2.5</string>
+    <string name="server_custom_endpoint_label">Custom endpoint path</string>
+    <string name="server_custom_endpoint_hint">/v1/chat/completions</string>
+    <string name="server_detected_models">Detected models</string>
+    <string name="server_testing">Testing…</string>
+    <string name="server_badge_demo">Ready</string>
+    <string name="server_badge_online">Online</string>
+    <string name="server_live_disclaimer">I\'m Saliha — created by dad Uğur.</string>
+    <string name="server_saved_toast">Server settings saved</string>
+    <string name="server_clear_to_demo">Switch to demo mode</string>
+
+    <!-- General -->
+    <string name="action_send">Send</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_share">Share</string>
+    <string name="action_regenerate">Regenerate</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_new_chat">New chat</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_search">Search chats</string>
+    <string name="action_test_connection">Test connection</string>
+
+    <!-- Error Messages -->
+    <string name="error_no_connection">Unable to reach the server. Check your connection and server URL.</string>
+    <string name="error_timeout">Request timed out. The server may be busy or unresponsive.</string>
+    <string name="error_unauthorized">Authorization failed (401). Please check NVIDIA_API_KEY in AI Studio Secrets.</string>
+    <string name="error_rate_limited">Too many requests (429). Please wait a moment and try again.</string>
+    <string name="error_server">Server error occurred (%1$d). Please try again later.</string>
+    <string name="error_unknown">An unexpected error occurred.</string>
+
+    <!-- Stage 5 History Drawer -->
+    <string name="drawer_new_short">New</string>
+    <string name="drawer_empty_title">No chats yet</string>
+    <string name="drawer_search_empty">No matching chats</string>
+    <string name="drawer_group_today">Today</string>
+    <string name="drawer_group_yesterday">Yesterday</string>
+    <string name="drawer_group_week">This Week</string>
+    <string name="drawer_group_older">Older</string>
+    <string name="drawer_rename_title">Rename chat</string>
+    <string name="drawer_delete_title">Delete chat</string>
+    <string name="drawer_delete_confirm">Permanently delete \"%1$s\"?</string>
+
+    <!-- Stage 6 Settings -->
+    <string name="settings_back">Back</string>
+    <string name="settings_section_server">Server &amp; Model</string>
+    <string name="settings_section_behavior">Chat Behavior</string>
+    <string name="settings_section_appearance">Appearance &amp; Language</string>
+    <string name="settings_section_data">Data Management</string>
+    <string name="settings_system_prompt">System prompt</string>
+    <string name="settings_temperature">Temperature</string>
+    <string name="settings_temperature_hint">Lower values are more focused; higher values are more creative.</string>
+    <string name="settings_language">App language</string>
+    <string name="settings_lang_tr">Türkçe</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_clear_history">Clear all chat history</string>
+    <string name="settings_clear_history_confirm">All saved chats on this device will be permanently deleted. Continue?</string>
+    <string name="settings_history_cleared">Chat history cleared</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Ağ güvenlik yapılandırması:
+    Üretim sunucularında her zaman HTTPS kullanılması önerilir.
+    Kullanıcıların kendi yerel ağlarındaki (ör. http://192.168.1.x:11434 Ollama veya LM Studio)
+    sunucularına bağlanabilmesi için cleartext (HTTP) izni yapılandırılmıştır.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

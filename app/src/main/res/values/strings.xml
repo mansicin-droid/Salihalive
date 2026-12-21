@@ -1,0 +1,175 @@
+<resources>
+    <string name="app_name">Saliha AI</string>
+    <string name="app_tagline">Uğur tarafından yapılan kişisel yapay zeka asistanı</string>
+
+    <!-- Aşama 1 Kurulum Ekranı -->
+    <string name="stage_one_badge">Aşama 1 · Altyapı</string>
+    <string name="stage_one_title">Lumen hazır</string>
+    <string name="stage_one_subtitle">Kendi yapay zeka sunucunuz için modern, akıcı ve güvenli sohbet deneyiminin temeli kuruldu.</string>
+    <string name="stage_one_stack_preview">Plus Jakarta Sans · Inter · JetBrains Mono</string>
+    <string name="stage_one_next_hint">Sıradaki adım: Tema, renk paleti ve tipografi sistemi</string>
+    <string name="app_logo_content_description">Lumen uygulama logosu</string>
+
+    <!-- Aşama 2 Tema Vitrini -->
+    <string name="stage_two_badge">Aşama 2 · Tema Sistemi</string>
+    <string name="stage_two_title">Lumen Tasarım Dili</string>
+    <string name="stage_two_subtitle">Yumuşak renk geçişli koyu/açık tema, özel tipografi ölçeği ve sözdizimi renkleri hazır.</string>
+    <string name="theme_section_mode">Tema Modu</string>
+    <string name="theme_light">Açık</string>
+    <string name="theme_dark">Koyu</string>
+    <string name="theme_system">Sistem</string>
+    <string name="theme_section_font_size">Yazı Boyutu</string>
+    <string name="font_size_compact">Küçük</string>
+    <string name="font_size_normal">Normal</string>
+    <string name="font_size_large">Büyük</string>
+    <string name="theme_section_palette">Renk ve Vurgu Paleti</string>
+    <string name="theme_section_preview">Örnek Sohbet &amp; Kod Görünümü</string>
+    <string name="theme_sample_user_msg">Lumen nasıl görünüyor?</string>
+    <string name="theme_sample_ai_msg">Derin obsidyen yüzeyler, mavi-mor-pembe geçişli vurgular ve okunaklı Inter tipografisiyle gözü yormayan bir deneyim.</string>
+    <string name="theme_sample_code_lang">kotlin</string>
+    <string name="stage_two_next_hint">Sıradaki adım: Sohbet ekranı arayüzü (Aşama 3)</string>
+
+    <!-- Aşama 3 Sohbet Ekranı -->
+    <string name="chat_default_title">Yeni sohbet</string>
+    <string name="chat_demo_model">Hazır</string>
+    <string name="chat_input_placeholder">Saliha\'ya bir mesaj yaz…</string>
+    <string name="chat_thinking">Düşünüyor…</string>
+    <string name="chat_copied">Panoya kopyalandı</string>
+    <string name="chat_scroll_to_bottom">Aşağı git</string>
+    <string name="chat_attach_image">Görsel ekle</string>
+    <string name="chat_remove_image">Görseli kaldır</string>
+    <string name="chat_voice_input">Sesli giriş</string>
+    <string name="chat_voice_coming_soon">Sesle yazma bir sonraki aşamada etkinleşecek.</string>
+    <string name="chat_menu_coming_soon">Geçmiş yan menüsü Aşama 5\'te eklenecek.</string>
+    <string name="chat_open_menu">Menüyü aç</string>
+    <string name="chat_toggle_theme">Temayı değiştir</string>
+    <string name="chat_load_demo">Örnek sohbeti göster</string>
+    <string name="chat_editing_banner">Mesaj düzenleniyor</string>
+    <string name="chat_cancel_edit">Düzenlemeyi iptal et</string>
+    <string name="chat_copied_code">Kopyalandı</string>
+    <string name="chat_ai_label">Saliha</string>
+    <string name="chat_disclaimer">Ben Saliha — beni baban Uğur yaptı.</string>
+    <string name="chat_empty_greeting">Merhaba, ben Saliha</string>
+    <string name="chat_empty_subtitle">Beni baban Uğur yaptı. Bugün ne yapalım?</string>
+    <string name="suggestion_code_title">Kod yaz &amp; açıkla</string>
+    <string name="suggestion_code_subtitle">Kotlin Flow örneği hazırla</string>
+    <string name="suggestion_code_prompt">Kotlin Flow ile basit bir geri sayım sayacı yaz ve adım adım açıkla.</string>
+    <string name="suggestion_compare_title">Tablo ile karşılaştır</string>
+    <string name="suggestion_compare_subtitle">Room vs DataStore farkları</string>
+    <string name="suggestion_compare_prompt">Android\'de Room ve DataStore arasındaki farkları Markdown tablosuyla karşılaştır.</string>
+    <string name="suggestion_plan_title">Mimari planı çıkar</string>
+    <string name="suggestion_plan_subtitle">MVVM + Clean Architecture</string>
+    <string name="suggestion_plan_prompt">Jetpack Compose projesi için MVVM + Clean Architecture katmanlarını madde madde özetle.</string>
+    <string name="suggestion_write_title">E-posta taslağı</string>
+    <string name="suggestion_write_subtitle">Profesyonel proje özeti</string>
+    <string name="suggestion_write_prompt">Yeni mobil sohbet uygulamamızın ilk sürümü için kısa ve net bir ekip duyuru e-postası yaz.</string>
+    <string name="chat_message_options">Mesaj seçenekleri</string>
+    <string name="chat_share_chooser">Mesajı paylaş</string>
+    <string name="chat_error_title">Bağlantı simülasyonu</string>
+
+    <!-- Animasyonlu Sesli Sohbet (Saliha Live) -->
+    <string name="voice_live_title">Saliha Live</string>
+    <string name="voice_phase_listening">Dinliyorum…</string>
+    <string name="voice_phase_thinking">Düşünüyor…</string>
+    <string name="voice_phase_speaking">Konuşuyor…</string>
+    <string name="voice_phase_muted">Mikrofon kapalı</string>
+    <string name="voice_phase_idle">Konuşmak için dokun</string>
+    <string name="voice_phase_permission_title">Mikrofon izni gerekli</string>
+    <string name="voice_phase_permission_desc">Sürekli dinlemeli sesli sohbet için mikrofon erişimine izin vermeniz gerekiyor.</string>
+    <string name="voice_grant_permission">İzin ver</string>
+    <string name="voice_unavailable">Bu cihazda ses tanıma servisi kullanılamıyor.</string>
+    <string name="voice_hint_speak">Sözünüz bitince yanıt otomatik olarak sesli okunur ve tekrar dinlemeye geçilir.</string>
+    <string name="voice_mute">Mikrofonu kapat</string>
+    <string name="voice_unmute">Mikrofonu aç</string>
+    <string name="voice_interrupt">Sözü kes</string>
+    <string name="voice_close">Sesli sohbeti kapat</string>
+    <string name="voice_code_spoken_placeholder">Kod bloğu ekranda gösteriliyor.</string>
+    <string name="voice_error_generic">Ses algılanamadı, tekrar dinleniyor…</string>
+
+    <!-- Aşama 4 Sunucu Bağlantısı & Streaming -->
+    <string name="server_sheet_title">Sunucu Bağlantısı</string>
+    <string name="server_sheet_subtitle">Ücretsiz yerel sunucunuzu (Ollama, LM Studio) veya OpenAI uyumlu herhangi bir API\'yi bağlayın.</string>
+    <string name="server_presets_label">Hızlı başlangıç</string>
+    <string name="server_preset_nvidia">NVIDIA NIM (Ücretsiz)</string>
+    <string name="server_preset_ollama">Ollama (Yerel)</string>
+    <string name="server_preset_lmstudio">LM Studio</string>
+    <string name="server_nvidia_hint">API anahtarı AI Studio Secrets (NVIDIA_API_KEY) üzerinden otomatik okunur.</string>
+    <string name="server_auto_model_title">Otomatik model seçimi</string>
+    <string name="server_auto_model_desc">Konuşmaya göre ücretsiz NVIDIA modellerinden (Hızlı, Kodlama, Derin Düşünme, Görsel, Çeviri, Yazım) en uygununu seçer.</string>
+    <string name="model_cat_fast">Hızlı</string>
+    <string name="model_cat_reasoning">Derin Düşünme</string>
+    <string name="model_cat_coding">Kodlama</string>
+    <string name="model_cat_vision">Görsel</string>
+    <string name="model_cat_translate">Çeviri</string>
+    <string name="model_cat_writing">Yazım</string>
+    <string name="server_base_url_label">Sunucu adresi (Base URL)</string>
+    <string name="server_base_url_hint">https://sunucu-adresim.com</string>
+    <string name="server_api_format_label">API formatı</string>
+    <string name="server_format_openai">OpenAI uyumlu</string>
+    <string name="server_format_ollama">Ollama</string>
+    <string name="server_format_custom">Özel</string>
+    <string name="server_model_label">Model adı</string>
+    <string name="server_model_hint">ör. llama3.2, qwen2.5</string>
+    <string name="server_custom_endpoint_label">Özel uç nokta yolu</string>
+    <string name="server_custom_endpoint_hint">/v1/chat/completions</string>
+    <string name="server_detected_models">Algılanan modeller</string>
+    <string name="server_testing">Test ediliyor…</string>
+    <string name="server_badge_demo">Hazır</string>
+    <string name="server_badge_online">Çevrimiçi</string>
+    <string name="server_live_disclaimer">Ben Saliha — beni baban Uğur yaptı.</string>
+    <string name="server_saved_toast">Sunucu ayarları kaydedildi</string>
+    <string name="server_clear_to_demo">Demo moduna dön</string>
+
+    <!-- Genel -->
+    <string name="action_send">Gönder</string>
+    <string name="action_stop">Durdur</string>
+    <string name="action_retry">Tekrar dene</string>
+    <string name="action_copy">Kopyala</string>
+    <string name="action_share">Paylaş</string>
+    <string name="action_regenerate">Yeniden oluştur</string>
+    <string name="action_edit">Düzenle</string>
+    <string name="action_delete">Sil</string>
+    <string name="action_rename">Yeniden adlandır</string>
+    <string name="action_cancel">İptal</string>
+    <string name="action_save">Kaydet</string>
+    <string name="action_new_chat">Yeni sohbet</string>
+    <string name="action_settings">Ayarlar</string>
+    <string name="action_search">Sohbetlerde ara</string>
+    <string name="action_test_connection">Bağlantıyı test et</string>
+
+    <!-- Hata Mesajları -->
+    <string name="error_no_connection">Sunucuya bağlanılamadı. İnternet bağlantınızı ve sunucu adresini kontrol edin.</string>
+    <string name="error_timeout">İstek zaman aşımına uğradı. Sunucu yoğun olabilir veya yanıt vermiyor.</string>
+    <string name="error_unauthorized">Yetkilendirme başarısız (401). AI Studio Secrets panelindeki NVIDIA_API_KEY değerini kontrol edin.</string>
+    <string name="error_rate_limited">Çok fazla istek gönderildi (429). Lütfen biraz bekleyip tekrar deneyin.</string>
+    <string name="error_server">Sunucu hatası oluştu (%1$d). Lütfen daha sonra tekrar deneyin.</string>
+    <string name="error_unknown">Beklenmeyen bir hata oluştu.</string>
+
+    <!-- Aşama 5 Yan Menü (Sohbet Geçmişi) -->
+    <string name="drawer_new_short">Yeni</string>
+    <string name="drawer_empty_title">Henüz sohbet yok</string>
+    <string name="drawer_search_empty">Sonuç bulunamadı</string>
+    <string name="drawer_group_today">Bugün</string>
+    <string name="drawer_group_yesterday">Dün</string>
+    <string name="drawer_group_week">Bu Hafta</string>
+    <string name="drawer_group_older">Daha Eski</string>
+    <string name="drawer_rename_title">Sohbeti yeniden adlandır</string>
+    <string name="drawer_delete_title">Sohbeti sil</string>
+    <string name="drawer_delete_confirm">\"%1$s\" sohbeti kalıcı olarak silinsin mi?</string>
+
+    <!-- Aşama 6 Ayarlar -->
+    <string name="settings_back">Geri</string>
+    <string name="settings_section_server">Sunucu &amp; Model</string>
+    <string name="settings_section_behavior">Sohbet Davranışı</string>
+    <string name="settings_section_appearance">Görünüm &amp; Dil</string>
+    <string name="settings_section_data">Veri Yönetimi</string>
+    <string name="settings_system_prompt">Sistem istemi</string>
+    <string name="settings_temperature">Yaratıcılık (Temperature)</string>
+    <string name="settings_temperature_hint">Düşük değerler daha tutarlı, yüksek değerler daha yaratıcı yanıtlar üretir.</string>
+    <string name="settings_language">Uygulama dili</string>
+    <string name="settings_lang_tr">Türkçe</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_clear_history">Tüm sohbet geçmişini temizle</string>
+    <string name="settings_clear_history_confirm">Cihazdaki tüm kayıtlı sohbetler kalıcı olarak silinecek. Emin misiniz?</string>
+    <string name="settings_history_cleared">Sohbet geçmişi temizlendi</string>
+</resources>

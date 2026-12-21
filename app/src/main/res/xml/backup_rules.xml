@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Şifreli API anahtarlarının bulut yedeğine dahil edilmemesi için hariç tutulur -->
+    <exclude domain="sharedpref" path="lumen_secure_prefs.xml" />
+</full-backup-content>
