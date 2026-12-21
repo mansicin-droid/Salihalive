@@ -355,11 +355,13 @@ fun ChatScreen(
         voicePhase = if (granted) VoicePhase.LISTENING else VoicePhase.PERMISSION_DENIED
     }
 
-    val openVoiceMode = {
-        val hasPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
+    val openVoiceMode: () -> Unit = {
+        val hasPermission = runCatching {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
         if (hasPermission) {
             isVoiceOpen = true
             isVoiceMuted = false
@@ -367,7 +369,12 @@ fun ChatScreen(
             voiceCaption = ""
             voicePhase = VoicePhase.LISTENING
         } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            runCatching {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }.onFailure {
+                isVoiceOpen = true
+                voicePhase = VoicePhase.UNAVAILABLE
+            }
         }
     }
 
