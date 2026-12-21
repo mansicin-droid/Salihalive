@@ -67,25 +67,24 @@
     <string name="chat_share_chooser">Share message</string>
     <string name="chat_error_title">Connection simulation</string>
 
-    <!-- Real-time Voice Chat (Gemini Live) -->
+    <!-- Animated Voice Chat (Saliha Live) -->
     <string name="voice_live_title">Saliha Live</string>
-    <string name="voice_phase_connecting">Connecting…</string>
     <string name="voice_phase_listening">Listening…</string>
+    <string name="voice_phase_thinking">Thinking…</string>
     <string name="voice_phase_speaking">Speaking…</string>
     <string name="voice_phase_muted">Microphone muted</string>
-    <string name="voice_phase_idle">Ready</string>
-    <string name="voice_phase_error">Connection error</string>
+    <string name="voice_phase_idle">Tap to speak</string>
     <string name="voice_phase_permission_title">Microphone permission required</string>
-    <string name="voice_phase_permission_desc">Please allow microphone access for real-time voice chat.</string>
+    <string name="voice_phase_permission_desc">Please allow microphone access to use continuous animated voice chat.</string>
     <string name="voice_grant_permission">Grant permission</string>
-    <string name="voice_hint_speak">Speak naturally; you can interrupt at any time.</string>
+    <string name="voice_unavailable">Speech recognition is unavailable on this device.</string>
+    <string name="voice_hint_speak">When you finish speaking, replies are read aloud and listening resumes automatically.</string>
     <string name="voice_mute">Mute microphone</string>
     <string name="voice_unmute">Unmute microphone</string>
     <string name="voice_interrupt">Interrupt</string>
     <string name="voice_close">Close voice chat</string>
-    <string name="voice_error_missing_key">GEMINI_API_KEY is missing. Please add GEMINI_API_KEY in the AI Studio Secrets panel.</string>
-    <string name="voice_error_audio_init">Could not initialize microphone or audio playback.</string>
-    <string name="voice_error_connection">Could not connect to the live service. Check your connection and API key.</string>
+    <string name="voice_code_spoken_placeholder">Code block is shown on screen.</string>
+    <string name="voice_error_generic">Could not catch that, listening again…</string>
 
     <!-- Stage 4 Server Connection & Streaming -->
     <string name="server_sheet_title">Server Connection</string>

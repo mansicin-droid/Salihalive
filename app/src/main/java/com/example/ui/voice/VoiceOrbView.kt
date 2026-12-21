@@ -30,8 +30,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Gemini Live esintili, gerçek zamanlı ses genliğine (audioLevel) ve aktif duruma
- * tepki veren çok katmanlı parlayan sıvı ışık küresi.
+ * Ses genliğine (audioLevel) ve aktif Saliha Live fazına tepki veren
+ * çok katmanlı sıvı ışık küresi animasyonu.
  */
 @Composable
 fun VoiceOrbView(
@@ -42,12 +42,12 @@ fun VoiceOrbView(
 ) {
     val smoothedLevel by animateFloatAsState(
         targetValue = when (phase) {
-            VoicePhase.LISTENING -> audioLevel.coerceIn(0.06f, 1f)
-            VoicePhase.SPEAKING -> audioLevel.coerceIn(0.22f, 1f)
-            VoicePhase.CONNECTING -> 0.28f
-            else -> 0.04f
+            VoicePhase.LISTENING -> audioLevel.coerceIn(0.08f, 1f)
+            VoicePhase.SPEAKING -> 0.55f
+            VoicePhase.THINKING -> 0.35f
+            else -> 0.05f
         },
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 260f),
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 240f),
         label = "orb_audio_level"
     )
 
@@ -58,9 +58,9 @@ fun VoiceOrbView(
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = when (phase) {
-                    VoicePhase.CONNECTING -> 1400
-                    VoicePhase.SPEAKING -> 1800
-                    else -> 2700
+                    VoicePhase.THINKING -> 1600
+                    VoicePhase.SPEAKING -> 1900
+                    else -> 2800
                 },
                 easing = LinearEasing
             ),
@@ -73,7 +73,7 @@ fun VoiceOrbView(
         initialValue = 0.94f,
         targetValue = 1.06f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1750, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "orb_breath"
@@ -83,20 +83,19 @@ fun VoiceOrbView(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2100, easing = LinearEasing),
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "orb_ring"
     )
 
-    val isInactive = phase == VoicePhase.MUTED || phase == VoicePhase.IDLE ||
-        phase == VoicePhase.PERMISSION_DENIED || phase == VoicePhase.ERROR
+    val isMutedOrIdle = phase == VoicePhase.MUTED || phase == VoicePhase.IDLE ||
+        phase == VoicePhase.PERMISSION_DENIED || phase == VoicePhase.UNAVAILABLE
 
     val palette = when (phase) {
         VoicePhase.SPEAKING -> listOf(LumenPink, LumenViolet, LumenBlue)
-        VoicePhase.CONNECTING -> listOf(LumenCyan, LumenViolet, LumenBlue)
+        VoicePhase.THINKING -> listOf(LumenCyan, LumenViolet, LumenPink)
         VoicePhase.LISTENING -> listOf(LumenBlue, LumenCyan, LumenViolet)
-        VoicePhase.ERROR -> listOf(Color(0xFFEF4444), Color(0xFFF97316), Color(0xFF7F1D1D))
         else -> listOf(Color(0xFF475569), Color(0xFF64748B), Color(0xFF334155))
     }
 
@@ -104,13 +103,13 @@ fun VoiceOrbView(
         val cx = size.width / 2f
         val cy = size.height / 2f
         val baseRadius = minOf(size.width, size.height) * 0.28f
-        val dynamicBoost = if (isInactive) 0f else smoothedLevel * baseRadius * 0.30f
+        val dynamicBoost = if (isMutedOrIdle) 0f else smoothedLevel * baseRadius * 0.28f
 
-        if (!isInactive) {
+        if (!isMutedOrIdle) {
             repeat(2) { ringIndex ->
                 val progress = (ringExpand + ringIndex * 0.5f) % 1f
-                val ringRadius = baseRadius * (1.14f + progress * 0.72f) + dynamicBoost * 0.55f
-                val alpha = (1f - progress) * (0.28f + smoothedLevel * 0.22f)
+                val ringRadius = baseRadius * (1.15f + progress * 0.72f) + dynamicBoost * 0.5f
+                val alpha = (1f - progress) * (0.28f + smoothedLevel * 0.2f)
                 drawCircle(
                     color = palette[ringIndex % palette.size].copy(alpha = alpha),
                     radius = ringRadius,
@@ -120,12 +119,12 @@ fun VoiceOrbView(
             }
         }
 
-        val glowRadius = baseRadius * (1.78f + smoothedLevel * 0.45f) * breath
+        val glowRadius = baseRadius * (1.75f + smoothedLevel * 0.45f) * breath
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette[1].copy(alpha = if (isInactive) 0.14f else 0.38f),
-                    palette[0].copy(alpha = if (isInactive) 0.06f else 0.16f),
+                    palette[1].copy(alpha = if (isMutedOrIdle) 0.12f else 0.34f),
+                    palette[0].copy(alpha = if (isMutedOrIdle) 0.05f else 0.14f),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy),
@@ -137,7 +136,7 @@ fun VoiceOrbView(
 
         val blobPath = Path()
         val steps = 96
-        val lobeAmp = if (isInactive) 0.015f else (0.045f + smoothedLevel * 0.12f)
+        val lobeAmp = if (isMutedOrIdle) 0.015f else (0.045f + smoothedLevel * 0.11f)
         for (i in 0..steps) {
             val angle = (i.toFloat() / steps) * (2f * PI.toFloat())
             val wave1 = sin(angle * 3f + wavePhase)
@@ -167,8 +166,8 @@ fun VoiceOrbView(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (isInactive) 0.18f else 0.48f),
-                    palette[2].copy(alpha = if (isInactive) 0.10f else 0.26f),
+                    Color.White.copy(alpha = if (isMutedOrIdle) 0.18f else 0.46f),
+                    palette[2].copy(alpha = if (isMutedOrIdle) 0.1f else 0.25f),
                     Color.Transparent
                 ),
                 center = Offset(cx - coreRadius * 0.22f, cy - coreRadius * 0.22f),

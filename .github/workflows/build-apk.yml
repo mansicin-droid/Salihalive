@@ -67,7 +67,6 @@ jobs:
       - name: Prepare .env for Secrets Gradle Plugin
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -f ".env.example" ]; then
             cp .env.example .env
@@ -78,11 +77,6 @@ jobs:
             sed -i '/^NVIDIA_API_KEY=/d' .env
             printf "NVIDIA_API_KEY=%s\n" "$NVIDIA_API_KEY" >> .env
             echo "Injected NVIDIA_API_KEY from GitHub Secrets."
-          fi
-          if [ -n "$GEMINI_API_KEY" ]; then
-            sed -i '/^GEMINI_API_KEY=/d' .env
-            printf "GEMINI_API_KEY=%s\n" "$GEMINI_API_KEY" >> .env
-            echo "Injected GEMINI_API_KEY from GitHub Secrets."
           fi
 
       - name: Make gradlew executable
