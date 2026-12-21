@@ -12,6 +12,11 @@ import kotlinx.coroutines.flow.Flow
 interface ChatNetworkRepository {
     val serverConfig: Flow<ServerConfig>
     suspend fun saveServerConfig(config: ServerConfig)
-    fun streamChat(config: ServerConfig, history: List<ChatMessage>): Flow<StreamEvent>
+    fun streamChat(
+        config: ServerConfig,
+        history: List<ChatMessage>,
+        maxTokens: Int? = null,
+        disableThinking: Boolean = false
+    ): Flow<StreamEvent>
     suspend fun testConnection(config: ServerConfig): ConnectionTestResult
 }

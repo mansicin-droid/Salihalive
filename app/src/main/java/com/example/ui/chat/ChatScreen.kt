@@ -279,9 +279,13 @@ fun ChatScreen(
 
     LaunchedEffect(isVoiceOpen, waitingForVoiceReply, uiState.isThinking) {
         if (isVoiceOpen && waitingForVoiceReply && uiState.isThinking) {
-            voiceManager.beginReplyTurn()
-            delay(650L)
-            if (isVoiceOpen && waitingForVoiceReply && uiState.isThinking && !isVoiceMuted) {
+            voiceManager.warmUp()
+            delay(380L)
+            val hasStartedReply = uiState.messages
+                .lastOrNull { it.role == MessageRole.ASSISTANT }
+                ?.content
+                ?.isNotBlank() == true
+            if (isVoiceOpen && waitingForVoiceReply && uiState.isThinking && !hasStartedReply && !isVoiceMuted) {
                 val filler = naturalThinkingFillers[voiceFillerIndex % naturalThinkingFillers.size]
                 voiceFillerIndex++
                 voiceCaption = filler

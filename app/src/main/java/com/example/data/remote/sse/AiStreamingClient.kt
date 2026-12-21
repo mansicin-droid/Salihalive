@@ -56,7 +56,9 @@ class AiStreamingClient @Inject constructor(
     fun streamChat(
         config: ServerConfig,
         apiKey: String,
-        history: List<ChatMessage>
+        history: List<ChatMessage>,
+        maxTokens: Int? = null,
+        disableThinking: Boolean = false
     ): Flow<StreamEvent> = flow {
         val url = config.resolvedChatUrl()
         if (url.isBlank()) {
@@ -64,7 +66,7 @@ class AiStreamingClient @Inject constructor(
             return@flow
         }
 
-        val payload = buildChatRequestBody(config, history)
+        val payload = buildChatRequestBody(config, history, maxTokens, disableThinking)
         val requestBuilder = Request.Builder()
             .url(url)
             .header("Accept", "text/event-stream, application/x-ndjson, application/json")
@@ -83,6 +85,7 @@ class AiStreamingClient @Inject constructor(
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val errorDetail = runCatching { response.body?.string()?.take(220) }.getOrNull()
+                    android.util.Log.e("AiStreamingClient", "HTTP ${response.code} for ${config.modelName}: ${errorDetail.orEmpty()}")
                     emit(StreamEvent.Failure(classifyHttpError(response.code, errorDetail)))
                     return@flow
                 }
@@ -228,7 +231,12 @@ class AiStreamingClient @Inject constructor(
         }
     }
 
-    private fun buildChatRequestBody(config: ServerConfig, history: List<ChatMessage>): JSONObject {
+    private fun buildChatRequestBody(
+        config: ServerConfig,
+        history: List<ChatMessage>,
+        maxTokens: Int?,
+        disableThinking: Boolean
+    ): JSONObject {
         val messagesArray = JSONArray()
 
         if (config.systemPrompt.isNotBlank()) {
@@ -261,9 +269,20 @@ class AiStreamingClient @Inject constructor(
             put("messages", messagesArray)
             put("stream", true)
             if (config.apiFormat == ApiFormat.OLLAMA) {
-                put("options", JSONObject().put("temperature", config.temperature.toDouble()))
+                val options = JSONObject().put("temperature", config.temperature.toDouble())
+                if (maxTokens != null) {
+                    options.put("num_predict", maxTokens)
+                }
+                put("options", options)
             } else {
                 put("temperature", config.temperature.toDouble())
+                if (maxTokens != null) {
+                    put("max_tokens", maxTokens)
+                }
+                // NVIDIA Nemotron modellerinde gizli düşünme tokenlarını kapatıp ilk yanıt süresini ciddi ölçüde düşürür
+                if (disableThinking && config.isNvidiaEndpoint()) {
+                    put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
+                }
             }
         }
     }

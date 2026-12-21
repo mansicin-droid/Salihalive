@@ -38,8 +38,19 @@ class ChatNetworkRepositoryImpl @Inject constructor(
         settingsDataStore.saveServerConfig(config)
     }
 
-    override fun streamChat(config: ServerConfig, history: List<ChatMessage>): Flow<StreamEvent> =
-        streamingClient.streamChat(config, resolveApiKey(config), history)
+    override fun streamChat(
+        config: ServerConfig,
+        history: List<ChatMessage>,
+        maxTokens: Int?,
+        disableThinking: Boolean
+    ): Flow<StreamEvent> =
+        streamingClient.streamChat(
+            config = config,
+            apiKey = resolveApiKey(config),
+            history = history,
+            maxTokens = maxTokens,
+            disableThinking = disableThinking
+        )
 
     override suspend fun testConnection(config: ServerConfig): ConnectionTestResult =
         streamingClient.testConnection(config, resolveApiKey(config))

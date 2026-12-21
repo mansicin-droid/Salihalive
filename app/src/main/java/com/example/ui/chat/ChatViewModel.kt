@@ -276,13 +276,18 @@ class ChatViewModel @Inject constructor(
             } else {
                 baseConfig.copy(systemPrompt = effectivePrompt)
             }
+            val liveHistory = if (isVoiceMode) updatedMessages.takeLast(6) else updatedMessages
+            val disableThinking = isVoiceMode || effectiveConfig.modelName == NvidiaModelRouter.MODEL_FAST
+            val maxTokens = if (isVoiceMode) 180 else null
             startRealStream(
                 messageId = aiPlaceholderId,
                 config = effectiveConfig,
-                history = updatedMessages,
+                history = liveHistory,
                 allowFallback = state.serverConfig.isNvidiaEndpoint() &&
                     state.serverConfig.autoModelSelection &&
-                    effectiveConfig.modelName != NvidiaModelRouter.MODEL_FAST
+                    effectiveConfig.modelName != NvidiaModelRouter.MODEL_FAST,
+                maxTokens = maxTokens,
+                disableThinking = disableThinking
             )
         } else {
             val simulatedReply = if (isVoiceMode) {
@@ -378,7 +383,8 @@ class ChatViewModel @Inject constructor(
                 history = historyBefore,
                 allowFallback = state.serverConfig.isNvidiaEndpoint() &&
                     state.serverConfig.autoModelSelection &&
-                    effectiveConfig.modelName != NvidiaModelRouter.MODEL_FAST
+                    effectiveConfig.modelName != NvidiaModelRouter.MODEL_FAST,
+                disableThinking = effectiveConfig.modelName == NvidiaModelRouter.MODEL_FAST
             )
         } else {
             startSimulatedStream(
@@ -464,13 +470,20 @@ class ChatViewModel @Inject constructor(
         messageId: String,
         config: ServerConfig,
         history: List<ChatMessage>,
-        allowFallback: Boolean = false
+        allowFallback: Boolean = false,
+        maxTokens: Int? = null,
+        disableThinking: Boolean = false
     ) {
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch {
             val builder = StringBuilder()
 
-            networkRepository.streamChat(config, history).collect { event ->
+            networkRepository.streamChat(
+                config = config,
+                history = history,
+                maxTokens = maxTokens,
+                disableThinking = disableThinking
+            ).collect { event ->
                 when (event) {
                     is StreamEvent.Token -> {
                         builder.append(event.text)
@@ -504,6 +517,22 @@ class ChatViewModel @Inject constructor(
                     }
 
                     is StreamEvent.Failure -> {
+                        // Model chat_template_kwargs parametresini reddederse otomatik olarak tekrar dene
+                        if (disableThinking && builder.isEmpty() &&
+                            event.error is AppError.HttpError &&
+                            (event.error.code == 400 || event.error.code == 422)
+                        ) {
+                            startRealStream(
+                                messageId = messageId,
+                                config = config,
+                                history = history,
+                                allowFallback = allowFallback,
+                                maxTokens = maxTokens,
+                                disableThinking = false
+                            )
+                            return@collect
+                        }
+
                         if (allowFallback && builder.isEmpty() && shouldFallbackToFast(event.error)) {
                             val fallbackModel = NvidiaModelRouter.MODEL_FAST
                             _uiState.update { state ->
@@ -525,7 +554,9 @@ class ChatViewModel @Inject constructor(
                                 messageId = messageId,
                                 config = config.copy(modelName = fallbackModel),
                                 history = history,
-                                allowFallback = false
+                                allowFallback = false,
+                                maxTokens = maxTokens,
+                                disableThinking = true
                             )
                             return@collect
                         }
@@ -616,10 +647,9 @@ class ChatViewModel @Inject constructor(
 
     private fun buildLiveVoiceSystemPrompt(basePrompt: String): String {
         val voiceRules = """
-            Şu an canlı sesli sohbet (Saliha Live) modundasın. Karşında biriyle yüz yüze ya da telefonda sohbet ediyormuş gibi çok akıcı, sıcak, samimi ve günlük Türkçe konuş.
-            Cümlelerine doğal geçişler ve insan gibi düşünme ifadeleri kat; örneğin "Hmm, bir saniye düşünüyorum…", "Aslında şöyle bakabiliriz…", "Güzel soru, hemen söyleyeyim…", "Bak şimdi…" gibi.
-            Yanıtın doğrudan sesli okunacak: Markdown, yıldız, başlık, tablo, madde işareti veya uzun kod blokları kesinlikle kullanma.
-            Kısa, nefesli ve konuşma dilinde 2 ila 4 zengin cümleyle hızlı ve net cevap ver; gerekirse sonunda kısa bir devam sorusu sor.
+            Şu an canlı sesli sohbet (Saliha Live) modundasın. Karşında biriyle telefonda konuşur gibi çok hızlı, sıcak, doğal ve günlük Türkçe konuş.
+            Yanıtın doğrudan sesli okunacak: Markdown, yıldız, başlık, tablo, madde işareti veya kod bloğu kullanma.
+            1 veya 2 kısa, net ve samimi cümleyle doğrudan cevap ver; gereksiz uzatma.
         """.trimIndent()
         return if (basePrompt.isBlank()) voiceRules else "$basePrompt\n\n$voiceRules"
     }

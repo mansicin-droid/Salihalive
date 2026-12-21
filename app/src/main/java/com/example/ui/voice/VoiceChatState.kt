@@ -17,11 +17,10 @@ enum class VoicePhase {
  * Kısa bekleme anlarında doğal insan konuşması hissi veren Türkçe geçiş ifadeleri.
  */
 val naturalThinkingFillers: List<String> = listOf(
-    "Hmm, bir saniye düşünüyorum…",
-    "Güzel soru, hemen bakıyorum…",
-    "Aslında şöyle, bir saniye…",
-    "Tamam, kafamda toparlıyorum…",
-    "Bak şimdi, hemen söyleyeyim…"
+    "Hmm, bakıyorum…",
+    "Hemen söyleyeyim…",
+    "Bir saniye…",
+    "Tamam, şöyle…"
 )
 
 /**
@@ -45,7 +44,7 @@ fun extractReadySpeechSentences(
     for (match in matches) {
         val segmentEnd = match.range.last + 1
         val rawSegment = pending.substring(consumedOffset, segmentEnd)
-        if (rawSegment.trim().length >= 20 || rawSegment.contains("\n\n")) {
+        if (rawSegment.trim().length >= 6 || rawSegment.contains("\n\n")) {
             val cleaned = stripMarkdownForSpeech(rawSegment, codePlaceholder)
             if (cleaned.isNotBlank()) {
                 sentences.add(cleaned)
