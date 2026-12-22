@@ -30,7 +30,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Ses genliğine (audioLevel) ve aktif Saliha Live fazına tepki veren
+ * Gerçek zamanlı ses genliğine (audioLevel) ve aktif Gemini Live fazına tepki veren
  * çok katmanlı sıvı ışık küresi animasyonu.
  */
 @Composable
@@ -43,11 +43,11 @@ fun VoiceOrbView(
     val smoothedLevel by animateFloatAsState(
         targetValue = when (phase) {
             VoicePhase.LISTENING -> audioLevel.coerceIn(0.08f, 1f)
-            VoicePhase.SPEAKING -> 0.55f
-            VoicePhase.THINKING -> 0.35f
+            VoicePhase.SPEAKING -> audioLevel.coerceIn(0.28f, 1f)
+            VoicePhase.CONNECTING -> 0.3f
             else -> 0.05f
         },
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 240f),
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 260f),
         label = "orb_audio_level"
     )
 
@@ -58,8 +58,8 @@ fun VoiceOrbView(
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = when (phase) {
-                    VoicePhase.THINKING -> 1600
-                    VoicePhase.SPEAKING -> 1900
+                    VoicePhase.CONNECTING -> 1600
+                    VoicePhase.SPEAKING -> 1800
                     else -> 2800
                 },
                 easing = LinearEasing
@@ -89,13 +89,14 @@ fun VoiceOrbView(
         label = "orb_ring"
     )
 
-    val isMutedOrIdle = phase == VoicePhase.MUTED || phase == VoicePhase.IDLE ||
-        phase == VoicePhase.PERMISSION_DENIED || phase == VoicePhase.UNAVAILABLE
+    val isInactive = phase == VoicePhase.MUTED || phase == VoicePhase.IDLE ||
+        phase == VoicePhase.PERMISSION_DENIED || phase == VoicePhase.ERROR
 
     val palette = when (phase) {
         VoicePhase.SPEAKING -> listOf(LumenPink, LumenViolet, LumenBlue)
-        VoicePhase.THINKING -> listOf(LumenCyan, LumenViolet, LumenPink)
+        VoicePhase.CONNECTING -> listOf(LumenCyan, LumenViolet, LumenPink)
         VoicePhase.LISTENING -> listOf(LumenBlue, LumenCyan, LumenViolet)
+        VoicePhase.ERROR -> listOf(Color(0xFFEF4444), Color(0xFFB91C1C), Color(0xFF7F1D1D))
         else -> listOf(Color(0xFF475569), Color(0xFF64748B), Color(0xFF334155))
     }
 
@@ -103,13 +104,13 @@ fun VoiceOrbView(
         val cx = size.width / 2f
         val cy = size.height / 2f
         val baseRadius = minOf(size.width, size.height) * 0.28f
-        val dynamicBoost = if (isMutedOrIdle) 0f else smoothedLevel * baseRadius * 0.28f
+        val dynamicBoost = if (isInactive) 0f else smoothedLevel * baseRadius * 0.30f
 
-        if (!isMutedOrIdle) {
+        if (!isInactive) {
             repeat(2) { ringIndex ->
                 val progress = (ringExpand + ringIndex * 0.5f) % 1f
                 val ringRadius = baseRadius * (1.15f + progress * 0.72f) + dynamicBoost * 0.5f
-                val alpha = (1f - progress) * (0.28f + smoothedLevel * 0.2f)
+                val alpha = (1f - progress) * (0.28f + smoothedLevel * 0.22f)
                 drawCircle(
                     color = palette[ringIndex % palette.size].copy(alpha = alpha),
                     radius = ringRadius,
@@ -123,8 +124,8 @@ fun VoiceOrbView(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette[1].copy(alpha = if (isMutedOrIdle) 0.12f else 0.34f),
-                    palette[0].copy(alpha = if (isMutedOrIdle) 0.05f else 0.14f),
+                    palette[1].copy(alpha = if (isInactive) 0.14f else 0.36f),
+                    palette[0].copy(alpha = if (isInactive) 0.06f else 0.16f),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy),
@@ -136,7 +137,7 @@ fun VoiceOrbView(
 
         val blobPath = Path()
         val steps = 96
-        val lobeAmp = if (isMutedOrIdle) 0.015f else (0.045f + smoothedLevel * 0.11f)
+        val lobeAmp = if (isInactive) 0.015f else (0.045f + smoothedLevel * 0.12f)
         for (i in 0..steps) {
             val angle = (i.toFloat() / steps) * (2f * PI.toFloat())
             val wave1 = sin(angle * 3f + wavePhase)
@@ -166,8 +167,8 @@ fun VoiceOrbView(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (isMutedOrIdle) 0.18f else 0.46f),
-                    palette[2].copy(alpha = if (isMutedOrIdle) 0.1f else 0.25f),
+                    Color.White.copy(alpha = if (isInactive) 0.18f else 0.48f),
+                    palette[2].copy(alpha = if (isInactive) 0.1f else 0.26f),
                     Color.Transparent
                 ),
                 center = Offset(cx - coreRadius * 0.22f, cy - coreRadius * 0.22f),

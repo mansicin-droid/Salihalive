@@ -69,33 +69,35 @@
 
     <!-- Animasyonlu Sesli Sohbet (Saliha Live) -->
     <string name="voice_live_title">Saliha Live</string>
-    <string name="voice_phase_listening">Dinliyorum…</string>
+    <string name="voice_phase_connecting">Bağlanıyor…</string>
+    <string name="voice_phase_listening">Dinliyor…</string>
     <string name="voice_phase_thinking">Düşünüyor…</string>
     <string name="voice_phase_speaking">Konuşuyor…</string>
     <string name="voice_phase_muted">Mikrofon kapalı</string>
     <string name="voice_phase_idle">Konuşmak için dokun</string>
     <string name="voice_phase_permission_title">Mikrofon izni gerekli</string>
-    <string name="voice_phase_permission_desc">Sürekli dinlemeli sesli sohbet için mikrofon erişimine izin vermeniz gerekiyor.</string>
+    <string name="voice_phase_permission_desc">Gerçek zamanlı sesli sohbet için mikrofon erişimine izin vermeniz gerekiyor.</string>
     <string name="voice_grant_permission">İzin ver</string>
-    <string name="voice_unavailable">Bu cihazda ses tanıma servisi kullanılamıyor.</string>
-    <string name="voice_hint_speak">Sözünüz bitince yanıt otomatik olarak sesli okunur ve tekrar dinlemeye geçilir.</string>
+    <string name="voice_unavailable">Sesli sohbet şu anda kullanılamıyor.</string>
+    <string name="voice_phase_error">Bağlantı hatası</string>
+    <string name="voice_hint_speak">Doğrudan konuşabilirsiniz; sözünü kesmek için konuşmaya devam etmeniz yeterli.</string>
     <string name="voice_mute">Mikrofonu kapat</string>
     <string name="voice_unmute">Mikrofonu aç</string>
     <string name="voice_interrupt">Sözü kes</string>
     <string name="voice_close">Sesli sohbeti kapat</string>
     <string name="voice_code_spoken_placeholder">Kod bloğu ekranda gösteriliyor.</string>
-    <string name="voice_error_generic">Ses algılanamadı, tekrar dinleniyor…</string>
+    <string name="voice_error_generic">Ses bağlantısı kesildi, tekrar deneyin.</string>
 
     <!-- Aşama 4 Sunucu Bağlantısı & Streaming -->
     <string name="server_sheet_title">Sunucu Bağlantısı</string>
-    <string name="server_sheet_subtitle">Ücretsiz yerel sunucunuzu (Ollama, LM Studio) veya OpenAI uyumlu herhangi bir API\'yi bağlayın.</string>
+    <string name="server_sheet_subtitle">Varsayılan olarak API anahtarı gerektirmeyen dahili ses ve sohbet motoru aktiftir. İsteğe bağlı yerel sunucu (Ollama, LM Studio) bağlayabilirsiniz.</string>
     <string name="server_presets_label">Hızlı başlangıç</string>
-    <string name="server_preset_nvidia">NVIDIA NIM (Ücretsiz)</string>
+    <string name="server_preset_builtin">Saliha (Dahili)</string>
     <string name="server_preset_ollama">Ollama (Yerel)</string>
     <string name="server_preset_lmstudio">LM Studio</string>
-    <string name="server_nvidia_hint">API anahtarı AI Studio Secrets (NVIDIA_API_KEY) üzerinden otomatik okunur.</string>
-    <string name="server_auto_model_title">Otomatik model seçimi</string>
-    <string name="server_auto_model_desc">Konuşmaya göre ücretsiz NVIDIA modellerinden (Hızlı, Kodlama, Derin Düşünme, Görsel, Çeviri, Yazım) en uygununu seçer.</string>
+    <string name="server_builtin_hint">Dahili mod hiçbir API anahtarı gerektirmez; sohbet ve canlı kadın sesi aynı motor üzerinde çalışır.</string>
+    <string name="server_auto_model_title">Otomatik mod</string>
+    <string name="server_auto_model_desc">Hem yazılı hem sesli sohbet için en hızlı yanıt modunu otomatik seçer.</string>
     <string name="model_cat_fast">Hızlı</string>
     <string name="model_cat_reasoning">Derin Düşünme</string>
     <string name="model_cat_coding">Kodlama</string>
@@ -118,7 +120,7 @@
     <string name="server_badge_online">Çevrimiçi</string>
     <string name="server_live_disclaimer">Ben Saliha — beni baban Uğur yaptı.</string>
     <string name="server_saved_toast">Sunucu ayarları kaydedildi</string>
-    <string name="server_clear_to_demo">Demo moduna dön</string>
+    <string name="server_clear_to_demo">Dahili moda dön</string>
 
     <!-- Genel -->
     <string name="action_send">Gönder</string>
@@ -140,7 +142,7 @@
     <!-- Hata Mesajları -->
     <string name="error_no_connection">Sunucuya bağlanılamadı. İnternet bağlantınızı ve sunucu adresini kontrol edin.</string>
     <string name="error_timeout">İstek zaman aşımına uğradı. Sunucu yoğun olabilir veya yanıt vermiyor.</string>
-    <string name="error_unauthorized">Yetkilendirme başarısız (401). AI Studio Secrets panelindeki NVIDIA_API_KEY değerini kontrol edin.</string>
+    <string name="error_unauthorized">Yetkilendirme başarısız. Lütfen daha sonra tekrar deneyin.</string>
     <string name="error_rate_limited">Çok fazla istek gönderildi (429). Lütfen biraz bekleyip tekrar deneyin.</string>
     <string name="error_server">Sunucu hatası oluştu (%1$d). Lütfen daha sonra tekrar deneyin.</string>
     <string name="error_unknown">Beklenmeyen bir hata oluştu.</string>

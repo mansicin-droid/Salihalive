@@ -66,7 +66,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.model.ApiFormat
 import com.example.domain.model.AuthType
-import com.example.domain.model.NvidiaModelRouter
 import com.example.domain.model.ServerConfig
 import com.example.domain.model.ThemeMode
 import com.example.ui.theme.LumenTheme
@@ -140,21 +139,15 @@ fun SettingsScreen(
         }
     }
 
-    val isNvidia = baseUrl.contains("integrate.api.nvidia.com", ignoreCase = true)
-
     fun buildDraft(): ServerConfig {
         val trimmedUrl = baseUrl.trim()
         return ServerConfig(
             baseUrl = trimmedUrl,
             apiFormat = apiFormat,
-            authType = if (trimmedUrl.contains("integrate.api.nvidia.com", ignoreCase = true)) {
-                AuthType.BEARER_TOKEN
-            } else {
-                AuthType.NONE
-            },
+            authType = AuthType.NONE,
             customEndpointPath = customPath.trim(),
             modelName = modelName.trim(),
-            autoModelSelection = autoModelSelection,
+            autoModelSelection = trimmedUrl.isEmpty(),
             systemPrompt = systemPrompt.trim(),
             temperature = temperature
         )
@@ -227,12 +220,12 @@ fun SettingsScreen(
                     ) {
                         SuggestionChip(
                             onClick = {
-                                baseUrl = "https://integrate.api.nvidia.com"
+                                baseUrl = ""
                                 apiFormat = ApiFormat.OPENAI_COMPATIBLE
-                                modelName = NvidiaModelRouter.MODEL_FAST
+                                modelName = ""
                                 autoModelSelection = true
                             },
-                            label = { Text(stringResource(id = R.string.server_preset_nvidia)) }
+                            label = { Text(stringResource(id = R.string.server_preset_builtin)) }
                         )
                         SuggestionChip(
                             onClick = {
@@ -296,73 +289,21 @@ fun SettingsScreen(
                         )
                     }
 
-                    AnimatedVisibility(visible = isNvidia) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(id = R.string.server_auto_model_title),
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                    Text(
-                                        text = stringResource(id = R.string.server_auto_model_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = autoModelSelection,
-                                    onCheckedChange = { autoModelSelection = it }
-                                )
-                            }
-                            Text(
-                                text = stringResource(id = R.string.server_nvidia_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(id = R.string.server_builtin_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     OutlinedTextField(
                         value = modelName,
-                        onValueChange = {
-                            modelName = it
-                            if (isNvidia) autoModelSelection = false
-                        },
-                        enabled = !(isNvidia && autoModelSelection),
+                        onValueChange = { modelName = it },
+                        enabled = baseUrl.isNotBlank(),
                         label = { Text(stringResource(id = R.string.server_model_label)) },
                         placeholder = { Text(stringResource(id = R.string.server_model_hint)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-
-                    AnimatedVisibility(visible = isNvidia) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            NvidiaModelRouter.freeModels.forEach { preset ->
-                                val categoryText = stringResource(id = preset.category.labelRes)
-                                FilterChip(
-                                    selected = !autoModelSelection && modelName == preset.modelId,
-                                    onClick = {
-                                        modelName = preset.modelId
-                                        autoModelSelection = false
-                                    },
-                                    label = { Text("$categoryText · ${preset.shortName}", maxLines = 1) }
-                                )
-                            }
-                        }
-                    }
 
                     // Bağlantı testi sonucu
                     AnimatedVisibility(visible = uiState.connectionTestResult != null) {
@@ -409,7 +350,7 @@ fun SettingsScreen(
                     ) {
                         OutlinedButton(
                             onClick = { onTestConnection(buildDraft()) },
-                            enabled = !uiState.isTestingConnection && baseUrl.isNotBlank(),
+                            enabled = !uiState.isTestingConnection,
                             modifier = Modifier.weight(1f)
                         ) {
                             if (uiState.isTestingConnection) {

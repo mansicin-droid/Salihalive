@@ -63,7 +63,7 @@ import com.example.ui.theme.LumenTheme
 import com.example.ui.theme.LumenViolet
 
 /**
- * NVIDIA_API_KEY tabanlı Saliha Live tam ekran animasyonlu sesli sohbet arayüzü.
+ * Gemini Live (Kore kadın sesi) tam ekran gerçek zamanlı sesli sohbet arayüzü.
  */
 @Composable
 fun VoiceChatOverlay(
@@ -73,8 +73,10 @@ fun VoiceChatOverlay(
     isMuted: Boolean,
     liveTranscript: String,
     captionText: String,
+    errorMessage: String?,
     onToggleMute: () -> Unit,
     onInterruptClick: () -> Unit,
+    onRetryConnect: () -> Unit,
     onRequestPermission: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -148,10 +150,10 @@ fun VoiceChatOverlay(
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable(
-                                enabled = phase == VoicePhase.SPEAKING || phase == VoicePhase.IDLE
+                                enabled = phase == VoicePhase.SPEAKING || phase == VoicePhase.ERROR
                             ) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onInterruptClick()
+                                if (phase == VoicePhase.ERROR) onRetryConnect() else onInterruptClick()
                             }
                     )
 
@@ -159,13 +161,13 @@ fun VoiceChatOverlay(
 
                     val phaseLabel = stringResource(
                         id = when (phase) {
+                            VoicePhase.CONNECTING -> R.string.voice_phase_connecting
                             VoicePhase.LISTENING -> R.string.voice_phase_listening
-                            VoicePhase.THINKING -> R.string.voice_phase_thinking
                             VoicePhase.SPEAKING -> R.string.voice_phase_speaking
                             VoicePhase.MUTED -> R.string.voice_phase_muted
                             VoicePhase.IDLE -> R.string.voice_phase_idle
                             VoicePhase.PERMISSION_DENIED -> R.string.voice_phase_permission_title
-                            VoicePhase.UNAVAILABLE -> R.string.voice_unavailable
+                            VoicePhase.ERROR -> R.string.voice_phase_error
                         }
                     )
 
@@ -177,10 +179,13 @@ fun VoiceChatOverlay(
                         Text(
                             text = text,
                             style = MaterialTheme.typography.titleLarge.copy(
-                                brush = if (phase == VoicePhase.LISTENING || phase == VoicePhase.SPEAKING || phase == VoicePhase.THINKING) {
-                                    Brush.horizontalGradient(listOf(LumenBlue, LumenViolet, LumenPink))
-                                } else {
-                                    Brush.horizontalGradient(listOf(Color.White, Color(0xFFCBD5E1)))
+                                brush = when (phase) {
+                                    VoicePhase.LISTENING, VoicePhase.SPEAKING, VoicePhase.CONNECTING ->
+                                        Brush.horizontalGradient(listOf(LumenBlue, LumenViolet, LumenPink))
+                                    VoicePhase.ERROR ->
+                                        Brush.horizontalGradient(listOf(Color(0xFFFCA5A5), Color(0xFFEF4444)))
+                                    else ->
+                                        Brush.horizontalGradient(listOf(Color.White, Color(0xFFCBD5E1)))
                                 }
                             ),
                             textAlign = TextAlign.Center
@@ -189,43 +194,64 @@ fun VoiceChatOverlay(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    if (phase == VoicePhase.PERMISSION_DENIED) {
-                        Text(
-                            text = stringResource(id = R.string.voice_phase_permission_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFB3BCD0),
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = onRequestPermission,
-                            modifier = Modifier.testTag("voice_grant_permission_button")
-                        ) {
-                            Text(text = stringResource(id = R.string.voice_grant_permission))
-                        }
-                    } else {
-                        val displayCaption = when {
-                            phase == VoicePhase.LISTENING && liveTranscript.isNotBlank() -> liveTranscript
-                            captionText.isNotBlank() -> captionText
-                            else -> stringResource(id = R.string.voice_hint_speak)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(108.dp)
-                                .verticalScroll(rememberScrollState()),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
+                    when (phase) {
+                        VoicePhase.PERMISSION_DENIED -> {
                             Text(
-                                text = displayCaption,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (liveTranscript.isNotBlank() || captionText.isNotBlank()) {
-                                    Color(0xFFEAF0FC)
-                                } else {
-                                    Color(0xFF8E9AB4)
-                                },
+                                text = stringResource(id = R.string.voice_phase_permission_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFB3BCD0),
                                 textAlign = TextAlign.Center
                             )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onRequestPermission,
+                                modifier = Modifier.testTag("voice_grant_permission_button")
+                            ) {
+                                Text(text = stringResource(id = R.string.voice_grant_permission))
+                            }
+                        }
+
+                        VoicePhase.ERROR -> {
+                            Text(
+                                text = errorMessage ?: stringResource(id = R.string.error_unknown),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFFECACA),
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onRetryConnect,
+                                modifier = Modifier.testTag("voice_retry_button")
+                            ) {
+                                Text(text = stringResource(id = R.string.action_retry))
+                            }
+                        }
+
+                        else -> {
+                            val displayCaption = when {
+                                phase == VoicePhase.SPEAKING && captionText.isNotBlank() -> captionText
+                                liveTranscript.isNotBlank() -> liveTranscript
+                                captionText.isNotBlank() -> captionText
+                                else -> stringResource(id = R.string.voice_hint_speak)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(108.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                Text(
+                                    text = displayCaption,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (liveTranscript.isNotBlank() || captionText.isNotBlank()) {
+                                        Color(0xFFEAF0FC)
+                                    } else {
+                                        Color(0xFF8E9AB4)
+                                    },
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
@@ -322,10 +348,12 @@ private fun VoiceChatOverlayPreview() {
             phase = VoicePhase.LISTENING,
             audioLevel = 0.65f,
             isMuted = false,
-            liveTranscript = "Kotlin Flow ile geri sayım nasıl yapılır?",
+            liveTranscript = "Merhaba Saliha, nasılsın?",
             captionText = "",
+            errorMessage = null,
             onToggleMute = {},
             onInterruptClick = {},
+            onRetryConnect = {},
             onRequestPermission = {},
             onClose = {}
         )

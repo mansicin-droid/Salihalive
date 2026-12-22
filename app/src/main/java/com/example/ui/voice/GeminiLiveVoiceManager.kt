@@ -1,0 +1,498 @@
+package com.example.ui.voice
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
+import android.util.Log
+import com.example.domain.model.ServerConfig
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.AudioTranscriptionConfig
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.InlineData
+import com.google.firebase.ai.type.InlineDataPart
+import com.google.firebase.ai.type.LiveServerContent
+import com.google.firebase.ai.type.LiveSession
+import com.google.firebase.ai.type.PublicPreviewAPI
+import com.google.firebase.ai.type.ResponseModality
+import com.google.firebase.ai.type.SpeechConfig
+import com.google.firebase.ai.type.Voice
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.liveGenerationConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.sqrt
+
+private const val TAG = "GeminiLiveVoice"
+private const val LIVE_MODEL_NAME = "gemini-4-live"
+private const val VOICE_FEMALE_KORE = "Kore"
+private const val INPUT_SAMPLE_RATE = 16_000
+private const val OUTPUT_SAMPLE_RATE = 24_000
+private const val CHUNK_BYTES = 1_280 // ~40 ms @ 16 kHz, 16-bit mono PCM
+
+/**
+ * Firebase AI Logic (anahtarsız, App Check korumalı) üzerinden gerçek zamanlı Gemini Live
+ * sesli sohbet yöneticisi. Gemini'nin kendi kadın sesi ("Kore") ile konuşur;
+ * SpeechRecognizer veya TextToSpeech kullanmaz ve açılışta bip sesi çıkarmaz.
+ */
+@OptIn(PublicPreviewAPI::class)
+class GeminiLiveVoiceManager(
+    context: Context,
+    private val onPhaseChanged: (VoicePhase) -> Unit,
+    private val onAudioLevelChanged: (Float) -> Unit,
+    private val onUserTranscript: (String) -> Unit,
+    private val onAssistantTranscript: (String) -> Unit,
+    private val onError: (String) -> Unit
+) {
+    private val appContext = context.applicationContext ?: context
+    private val audioManager = appContext.getSystemService(AudioManager::class.java)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var sessionJob: Job? = null
+    private var recordJob: Job? = null
+    private var receiveJob: Job? = null
+
+    private var liveSession: LiveSession? = null
+    private var audioRecord: AudioRecord? = null
+    private var audioTrack: AudioTrack? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var noiseSuppressor: NoiseSuppressor? = null
+
+    private val sessionRunning = AtomicBoolean(false)
+    private val isMuted = AtomicBoolean(false)
+    private val isAssistantSpeaking = AtomicBoolean(false)
+
+    private val userTranscriptBuffer = StringBuilder()
+    private val assistantTranscriptBuffer = StringBuilder()
+    private var previousAudioMode: Int? = null
+    private var previousSpeakerphone: Boolean? = null
+
+    private val liveModel by lazy {
+        Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
+            modelName = LIVE_MODEL_NAME,
+            generationConfig = liveGenerationConfig {
+                responseModality = ResponseModality.AUDIO
+                speechConfig = SpeechConfig(voice = Voice(VOICE_FEMALE_KORE))
+                inputAudioTranscription = AudioTranscriptionConfig()
+                outputAudioTranscription = AudioTranscriptionConfig()
+            },
+            systemInstruction = content {
+                text(ServerConfig.LIVE_VOICE_SYSTEM_PROMPT)
+            }
+        )
+    }
+
+    fun startSession() {
+        stopSession()
+        sessionRunning.set(true)
+        isMuted.set(false)
+        isAssistantSpeaking.set(false)
+        userTranscriptBuffer.clear()
+        assistantTranscriptBuffer.clear()
+
+        emitPhase(VoicePhase.CONNECTING)
+        emitAudioLevel(0.18f)
+
+        sessionJob = scope.launch {
+            try {
+                configureAudioModeForVoice()
+                val track = createAudioTrack()
+                audioTrack = track
+                track.play()
+
+                Log.d(TAG, "Connecting to Gemini Live ($LIVE_MODEL_NAME, voice=$VOICE_FEMALE_KORE)…")
+                val session = liveModel.connect()
+                if (!sessionRunning.get()) {
+                    runCatching { session.close() }
+                    return@launch
+                }
+                liveSession = session
+
+                emitPhase(VoicePhase.LISTENING)
+                emitAudioLevel(0.08f)
+
+                startReceiveLoop(session)
+                startRecordingLoop(session)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                Log.e(TAG, "RECORD_AUDIO permission missing", e)
+                sessionRunning.set(false)
+                emitPhase(VoicePhase.PERMISSION_DENIED)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start Gemini Live session", e)
+                if (sessionRunning.get()) {
+                    sessionRunning.set(false)
+                    val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: "Canlı sesli bağlantı kurulamadı."
+                    emitError(msg)
+                }
+                cleanupAudioOnly()
+            }
+        }
+    }
+
+    fun setMuted(muted: Boolean) {
+        isMuted.set(muted)
+        if (!sessionRunning.get()) return
+        if (muted) {
+            emitAudioLevel(0.04f)
+            if (!isAssistantSpeaking.get()) {
+                emitPhase(VoicePhase.MUTED)
+            }
+        } else {
+            emitPhase(if (isAssistantSpeaking.get()) VoicePhase.SPEAKING else VoicePhase.LISTENING)
+        }
+    }
+
+    /** Kullanıcının Saliha konuşurken sözünü anında kesmesini sağlar. */
+    fun interrupt() {
+        flushAudioTrack()
+        isAssistantSpeaking.set(false)
+        assistantTranscriptBuffer.clear()
+        if (sessionRunning.get()) {
+            emitPhase(if (isMuted.get()) VoicePhase.MUTED else VoicePhase.LISTENING)
+            emitAudioLevel(0.08f)
+        }
+    }
+
+    fun stopSession() {
+        sessionRunning.set(false)
+        isAssistantSpeaking.set(false)
+
+        recordJob?.cancel()
+        recordJob = null
+        receiveJob?.cancel()
+        receiveJob = null
+        sessionJob?.cancel()
+        sessionJob = null
+
+        val sessionToClose = liveSession
+        liveSession = null
+        if (sessionToClose != null) {
+            scope.launch {
+                runCatching { sessionToClose.stopReceiving() }
+                runCatching { sessionToClose.close() }
+            }
+        }
+
+        cleanupAudioOnly()
+        restoreAudioMode()
+        emitAudioLevel(0f)
+    }
+
+    fun release() {
+        stopSession()
+        scope.cancel()
+    }
+
+    private fun startReceiveLoop(session: LiveSession) {
+        receiveJob = scope.launch {
+            try {
+                session.receive().collect { message ->
+                    if (!sessionRunning.get()) return@collect
+
+                    when (message) {
+                        is LiveServerContent -> {
+                            if (message.interrupted) {
+                                Log.d(TAG, "Gemini Live interrupted by user")
+                                flushAudioTrack()
+                                isAssistantSpeaking.set(false)
+                                assistantTranscriptBuffer.clear()
+                                if (!isMuted.get()) {
+                                    emitPhase(VoicePhase.LISTENING)
+                                }
+                            }
+
+                            message.inputTranscription?.text?.takeIf { it.isNotBlank() }?.let { chunk ->
+                                if (isAssistantSpeaking.get()) {
+                                    isAssistantSpeaking.set(false)
+                                }
+                                userTranscriptBuffer.append(chunk)
+                                emitUserTranscript(userTranscriptBuffer.toString().trim())
+                            }
+
+                            message.outputTranscription?.text?.takeIf { it.isNotBlank() }?.let { chunk ->
+                                assistantTranscriptBuffer.append(chunk)
+                                emitAssistantTranscript(assistantTranscriptBuffer.toString().trim())
+                            }
+
+                            val parts = message.content?.parts.orEmpty()
+                            for (part in parts) {
+                                val inlinePart = part as? InlineDataPart ?: continue
+                                val bytes = inlinePart.inlineData
+                                if (bytes.isNotEmpty() &&
+                                    inlinePart.mimeType.startsWith("audio/", ignoreCase = true)
+                                ) {
+                                    if (!isAssistantSpeaking.getAndSet(true)) {
+                                        userTranscriptBuffer.clear()
+                                        emitPhase(VoicePhase.SPEAKING)
+                                    }
+                                    playAudioChunk(bytes)
+                                    emitAudioLevel(computeRms(bytes).coerceIn(0.22f, 0.96f))
+                                }
+                            }
+
+                            if (message.turnComplete) {
+                                isAssistantSpeaking.set(false)
+                                userTranscriptBuffer.clear()
+                                assistantTranscriptBuffer.clear()
+                                if (sessionRunning.get()) {
+                                    emitPhase(if (isMuted.get()) VoicePhase.MUTED else VoicePhase.LISTENING)
+                                    emitAudioLevel(0.08f)
+                                }
+                            }
+                        }
+
+                        else -> Unit
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Gemini Live receive loop failed", e)
+                if (sessionRunning.get()) {
+                    sessionRunning.set(false)
+                    emitError(e.localizedMessage ?: "Ses bağlantısı kesildi.")
+                    cleanupAudioOnly()
+                }
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startRecordingLoop(session: LiveSession) {
+        recordJob = scope.launch {
+            val minBuffer = AudioRecord.getMinBufferSize(
+                INPUT_SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBuffer <= 0) {
+                Log.e(TAG, "Invalid AudioRecord buffer size: $minBuffer")
+                emitError("Mikrofon başlatılamadı.")
+                return@launch
+            }
+            val bufferSize = maxOf(minBuffer * 2, CHUNK_BYTES * 4)
+            val recorder = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                INPUT_SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bufferSize
+            )
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                recorder.release()
+                Log.e(TAG, "AudioRecord failed to initialize")
+                emitError("Mikrofon erişimi başlatılamadı.")
+                return@launch
+            }
+            audioRecord = recorder
+            attachAudioEffects(recorder.audioSessionId)
+
+            val pcmBuffer = ByteArray(CHUNK_BYTES)
+            try {
+                recorder.startRecording()
+                while (coroutineContext.isActive && sessionRunning.get()) {
+                    val read = recorder.read(pcmBuffer, 0, pcmBuffer.size)
+                    if (read > 0) {
+                        if (!isMuted.get()) {
+                            val chunk = pcmBuffer.copyOf(read)
+                            if (!isAssistantSpeaking.get()) {
+                                emitAudioLevel(computeRms(chunk))
+                            }
+                            session.sendAudioRealtime(
+                                InlineData(
+                                    data = chunk,
+                                    mimeType = "audio/pcm;rate=$INPUT_SAMPLE_RATE"
+                                )
+                            )
+                        }
+                    } else if (read < 0) {
+                        Log.w(TAG, "AudioRecord read error: $read")
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Gemini Live recording loop failed", e)
+                if (sessionRunning.get()) {
+                    emitError(e.localizedMessage ?: "Mikrofon akışı kesildi.")
+                }
+            } finally {
+                runCatching { recorder.stop() }
+                runCatching { recorder.release() }
+                if (audioRecord === recorder) audioRecord = null
+            }
+        }
+    }
+
+    private fun createAudioTrack(): AudioTrack {
+        val minBuffer = AudioTrack.getMinBufferSize(
+            OUTPUT_SAMPLE_RATE,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(OUTPUT_SAMPLE_RATE)
+
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+
+        val format = AudioFormat.Builder()
+            .setSampleRate(OUTPUT_SAMPLE_RATE)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+
+        return AudioTrack.Builder()
+            .setAudioAttributes(attributes)
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(minBuffer * 2)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+    }
+
+    private fun playAudioChunk(bytes: ByteArray) {
+        val track = audioTrack ?: return
+        runCatching {
+            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                track.play()
+            }
+            track.write(bytes, 0, bytes.size)
+        }.onFailure { e ->
+            Log.w(TAG, "Failed writing PCM chunk to AudioTrack", e)
+        }
+    }
+
+    private fun flushAudioTrack() {
+        val track = audioTrack ?: return
+        runCatching {
+            track.pause()
+            track.flush()
+            track.play()
+        }.onFailure { e ->
+            Log.w(TAG, "Failed flushing AudioTrack", e)
+        }
+    }
+
+    private fun attachAudioEffects(audioSessionId: Int) {
+        if (AcousticEchoCanceler.isAvailable()) {
+            echoCanceler = runCatching {
+                AcousticEchoCanceler.create(audioSessionId)?.apply { enabled = true }
+            }.getOrNull()
+            Log.d(TAG, "AcousticEchoCanceler attached: ${echoCanceler?.enabled == true}")
+        }
+        if (NoiseSuppressor.isAvailable()) {
+            noiseSuppressor = runCatching {
+                NoiseSuppressor.create(audioSessionId)?.apply { enabled = true }
+            }.getOrNull()
+        }
+    }
+
+    private fun configureAudioModeForVoice() {
+        val manager = audioManager ?: return
+        runCatching {
+            if (previousAudioMode == null) previousAudioMode = manager.mode
+            @Suppress("DEPRECATION")
+            if (previousSpeakerphone == null) previousSpeakerphone = manager.isSpeakerphoneOn
+            manager.mode = AudioManager.MODE_IN_COMMUNICATION
+            @Suppress("DEPRECATION")
+            manager.isSpeakerphoneOn = true
+        }.onFailure { e ->
+            Log.w(TAG, "Failed configuring audio mode", e)
+        }
+    }
+
+    private fun restoreAudioMode() {
+        val manager = audioManager ?: return
+        runCatching {
+            previousAudioMode?.let { manager.mode = it }
+            @Suppress("DEPRECATION")
+            previousSpeakerphone?.let { manager.isSpeakerphoneOn = it }
+            previousAudioMode = null
+            previousSpeakerphone = null
+        }.onFailure { e ->
+            Log.w(TAG, "Failed restoring audio mode", e)
+        }
+    }
+
+    private fun cleanupAudioOnly() {
+        runCatching { echoCanceler?.release() }
+        echoCanceler = null
+        runCatching { noiseSuppressor?.release() }
+        noiseSuppressor = null
+
+        runCatching { audioRecord?.stop() }
+        runCatching { audioRecord?.release() }
+        audioRecord = null
+
+        runCatching { audioTrack?.pause() }
+        runCatching { audioTrack?.flush() }
+        runCatching { audioTrack?.release() }
+        audioTrack = null
+    }
+
+    private fun computeRms(pcm16: ByteArray): Float {
+        if (pcm16.size < 2) return 0f
+        val sampleCount = pcm16.size / 2
+        val buffer = ByteBuffer.wrap(pcm16).order(ByteOrder.LITTLE_ENDIAN)
+        var sumSquares = 0.0
+        repeat(sampleCount) {
+            val sample = buffer.short.toDouble() / 32768.0
+            sumSquares += sample * sample
+        }
+        val rms = sqrt(sumSquares / sampleCount).toFloat()
+        return (rms * 4.5f).coerceIn(0.04f, 1f)
+    }
+
+    private fun emitPhase(phase: VoicePhase) {
+        scope.launch {
+            withContext(Dispatchers.Main.immediate) { onPhaseChanged(phase) }
+        }
+    }
+
+    private fun emitAudioLevel(level: Float) {
+        scope.launch {
+            withContext(Dispatchers.Main.immediate) { onAudioLevelChanged(level) }
+        }
+    }
+
+    private fun emitUserTranscript(text: String) {
+        scope.launch {
+            withContext(Dispatchers.Main.immediate) { onUserTranscript(text) }
+        }
+    }
+
+    private fun emitAssistantTranscript(text: String) {
+        scope.launch {
+            withContext(Dispatchers.Main.immediate) { onAssistantTranscript(text) }
+        }
+    }
+
+    private fun emitError(message: String) {
+        scope.launch {
+            withContext(Dispatchers.Main.immediate) {
+                onError(message)
+                onPhaseChanged(VoicePhase.ERROR)
+            }
+        }
+    }
+}

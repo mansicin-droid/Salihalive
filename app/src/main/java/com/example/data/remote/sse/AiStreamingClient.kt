@@ -279,10 +279,6 @@ class AiStreamingClient @Inject constructor(
                 if (maxTokens != null) {
                     put("max_tokens", maxTokens)
                 }
-                // NVIDIA Nemotron modellerinde gizli düşünme tokenlarını kapatıp ilk yanıt süresini ciddi ölçüde düşürür
-                if (disableThinking && config.isNvidiaEndpoint()) {
-                    put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
-                }
             }
         }
     }

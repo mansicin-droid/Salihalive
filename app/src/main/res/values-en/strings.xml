@@ -69,33 +69,35 @@
 
     <!-- Animated Voice Chat (Saliha Live) -->
     <string name="voice_live_title">Saliha Live</string>
+    <string name="voice_phase_connecting">Connecting…</string>
     <string name="voice_phase_listening">Listening…</string>
     <string name="voice_phase_thinking">Thinking…</string>
     <string name="voice_phase_speaking">Speaking…</string>
     <string name="voice_phase_muted">Microphone muted</string>
     <string name="voice_phase_idle">Tap to speak</string>
     <string name="voice_phase_permission_title">Microphone permission required</string>
-    <string name="voice_phase_permission_desc">Please allow microphone access to use continuous animated voice chat.</string>
+    <string name="voice_phase_permission_desc">Please allow microphone access for real-time voice chat.</string>
     <string name="voice_grant_permission">Grant permission</string>
-    <string name="voice_unavailable">Speech recognition is unavailable on this device.</string>
-    <string name="voice_hint_speak">When you finish speaking, replies are read aloud and listening resumes automatically.</string>
+    <string name="voice_unavailable">Voice chat is currently unavailable.</string>
+    <string name="voice_phase_error">Connection error</string>
+    <string name="voice_hint_speak">Speak naturally; you can interrupt anytime by speaking.</string>
     <string name="voice_mute">Mute microphone</string>
     <string name="voice_unmute">Unmute microphone</string>
     <string name="voice_interrupt">Interrupt</string>
     <string name="voice_close">Close voice chat</string>
     <string name="voice_code_spoken_placeholder">Code block is shown on screen.</string>
-    <string name="voice_error_generic">Could not catch that, listening again…</string>
+    <string name="voice_error_generic">Voice connection dropped, please retry.</string>
 
     <!-- Stage 4 Server Connection & Streaming -->
     <string name="server_sheet_title">Server Connection</string>
-    <string name="server_sheet_subtitle">Connect your free self-hosted server (Ollama, LM Studio) or any OpenAI-compatible API.</string>
+    <string name="server_sheet_subtitle">Built-in keyless chat and live voice are active by default. Optionally connect a local server (Ollama, LM Studio).</string>
     <string name="server_presets_label">Quick presets</string>
-    <string name="server_preset_nvidia">NVIDIA NIM (Free)</string>
+    <string name="server_preset_builtin">Saliha (Built-in)</string>
     <string name="server_preset_ollama">Ollama (Local)</string>
     <string name="server_preset_lmstudio">LM Studio</string>
-    <string name="server_nvidia_hint">API key is loaded automatically from AI Studio Secrets (NVIDIA_API_KEY).</string>
-    <string name="server_auto_model_title">Auto model selection</string>
-    <string name="server_auto_model_desc">Picks the best free NVIDIA model per message (Fast, Coding, Reasoning, Vision, Translate, Writing).</string>
+    <string name="server_builtin_hint">Built-in mode requires no API key; chat and live female voice run on the same engine.</string>
+    <string name="server_auto_model_title">Automatic mode</string>
+    <string name="server_auto_model_desc">Automatically picks the fastest mode for both text and voice conversations.</string>
     <string name="model_cat_fast">Fast</string>
     <string name="model_cat_reasoning">Reasoning</string>
     <string name="model_cat_coding">Coding</string>
@@ -118,7 +120,7 @@
     <string name="server_badge_online">Online</string>
     <string name="server_live_disclaimer">I\'m Saliha — created by dad Uğur.</string>
     <string name="server_saved_toast">Server settings saved</string>
-    <string name="server_clear_to_demo">Switch to demo mode</string>
+    <string name="server_clear_to_demo">Switch to built-in mode</string>
 
     <!-- General -->
     <string name="action_send">Send</string>
@@ -140,7 +142,7 @@
     <!-- Error Messages -->
     <string name="error_no_connection">Unable to reach the server. Check your connection and server URL.</string>
     <string name="error_timeout">Request timed out. The server may be busy or unresponsive.</string>
-    <string name="error_unauthorized">Authorization failed (401). Please check NVIDIA_API_KEY in AI Studio Secrets.</string>
+    <string name="error_unauthorized">Authorization failed. Please try again later.</string>
     <string name="error_rate_limited">Too many requests (429). Please wait a moment and try again.</string>
     <string name="error_server">Server error occurred (%1$d). Please try again later.</string>
     <string name="error_unknown">An unexpected error occurred.</string>

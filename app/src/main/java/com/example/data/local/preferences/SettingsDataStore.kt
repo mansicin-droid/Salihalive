@@ -8,10 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.example.BuildConfig
 import com.example.domain.model.ApiFormat
 import com.example.domain.model.AuthType
-import com.example.domain.model.NvidiaModelRouter
 import com.example.domain.model.ServerConfig
 import com.example.domain.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -25,42 +23,28 @@ private val Context.lumenDataStore: DataStore<Preferences> by preferencesDataSto
 )
 
 /**
- * Gizli olmayan uygulama ayarlarını (sunucu adresi, API formatı, model, tema, yazı boyutu)
+ * Uygulama ayarlarını (isteğe bağlı özel sunucu adresi, sistem istemi, sıcaklık, tema, yazı boyutu, dil)
  * Jetpack DataStore üzerinde kalıcı olarak yöneten sınıf.
+ * Varsayılan yapay zeka ve ses motoru anahtarsız Firebase AI Logic (Gemini) olduğu için API anahtarı tutulmaz.
  */
 @Singleton
 class SettingsDataStore @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
-    private val envNvidiaKey: String
-        get() = BuildConfig.NVIDIA_API_KEY.takeIf {
-            it.isNotBlank() && it != "MY_NVIDIA_API_KEY"
-        }.orEmpty()
-
     val serverConfigFlow: Flow<ServerConfig> = context.lumenDataStore.data.map { prefs ->
-        val savedBaseUrl = prefs[KEY_BASE_URL]
-        val explicitDemo = prefs[KEY_EXPLICIT_DEMO] ?: false
-        val autoModel = prefs[KEY_AUTO_MODEL] ?: true
-
-        if (!explicitDemo && savedBaseUrl.isNullOrBlank() && envNvidiaKey.isNotEmpty()) {
-            return@map ServerConfig(
-                baseUrl = NVIDIA_BASE_URL,
-                apiFormat = ApiFormat.OPENAI_COMPATIBLE,
-                authType = AuthType.BEARER_TOKEN,
-                modelName = NVIDIA_DEFAULT_MODEL,
-                autoModelSelection = autoModel,
-                systemPrompt = prefs[KEY_SYSTEM_PROMPT] ?: ServerConfig.DEFAULT_SYSTEM_PROMPT,
-                temperature = prefs[KEY_TEMPERATURE] ?: 0.7f
-            )
-        }
-
-        val resolvedBaseUrl = savedBaseUrl.orEmpty()
-        val resolvedAuth = if (resolvedBaseUrl.contains("integrate.api.nvidia.com", ignoreCase = true)) {
-            AuthType.BEARER_TOKEN
+        val rawSavedUrl = prefs[KEY_BASE_URL].orEmpty()
+        // Önceki sürümden kalan eski NVIDIA uç noktası otomatik olarak temizlenir ve dahili Gemini kullanılır.
+        val isLegacyNvidia = rawSavedUrl.contains("integrate.api.nvidia.com", ignoreCase = true)
+        val resolvedBaseUrl = if (isLegacyNvidia) "" else rawSavedUrl
+        val rawSavedPrompt = prefs[KEY_SYSTEM_PROMPT].orEmpty()
+        val resolvedPrompt = if (
+            rawSavedPrompt.isBlank() ||
+            rawSavedPrompt.contains("NVIDIA", ignoreCase = true) ||
+            rawSavedPrompt.contains("Nemotron", ignoreCase = true)
+        ) {
+            ServerConfig.DEFAULT_SYSTEM_PROMPT
         } else {
-            prefs[KEY_AUTH_TYPE]?.let { raw ->
-                runCatching { AuthType.valueOf(raw) }.getOrNull()
-            } ?: AuthType.NONE
+            rawSavedPrompt
         }
 
         ServerConfig(
@@ -68,12 +52,16 @@ class SettingsDataStore @Inject constructor(
             apiFormat = prefs[KEY_API_FORMAT]?.let { raw ->
                 runCatching { ApiFormat.valueOf(raw) }.getOrNull()
             } ?: ApiFormat.OPENAI_COMPATIBLE,
-            authType = resolvedAuth,
+            authType = if (isLegacyNvidia) AuthType.NONE else {
+                prefs[KEY_AUTH_TYPE]?.let { raw ->
+                    runCatching { AuthType.valueOf(raw) }.getOrNull()
+                } ?: AuthType.NONE
+            },
             customEndpointPath = prefs[KEY_CUSTOM_ENDPOINT].orEmpty(),
             customApiKeyHeader = prefs[KEY_CUSTOM_HEADER] ?: "x-api-key",
-            modelName = prefs[KEY_MODEL_NAME]?.ifBlank { NVIDIA_DEFAULT_MODEL } ?: NVIDIA_DEFAULT_MODEL,
-            autoModelSelection = autoModel,
-            systemPrompt = prefs[KEY_SYSTEM_PROMPT] ?: ServerConfig.DEFAULT_SYSTEM_PROMPT,
+            modelName = if (isLegacyNvidia) "" else prefs[KEY_MODEL_NAME].orEmpty(),
+            autoModelSelection = prefs[KEY_AUTO_MODEL] ?: true,
+            systemPrompt = resolvedPrompt,
             temperature = prefs[KEY_TEMPERATURE] ?: 0.7f
         )
     }
@@ -102,7 +90,6 @@ class SettingsDataStore @Inject constructor(
         val trimmedUrl = config.baseUrl.trim()
         context.lumenDataStore.edit { prefs ->
             prefs[KEY_BASE_URL] = trimmedUrl
-            prefs[KEY_EXPLICIT_DEMO] = trimmedUrl.isEmpty()
             prefs[KEY_API_FORMAT] = config.apiFormat.name
             prefs[KEY_AUTH_TYPE] = config.authType.name
             prefs[KEY_CUSTOM_ENDPOINT] = config.customEndpointPath.trim()
@@ -127,11 +114,7 @@ class SettingsDataStore @Inject constructor(
     }
 
     companion object {
-        const val NVIDIA_BASE_URL = "https://integrate.api.nvidia.com"
-        const val NVIDIA_DEFAULT_MODEL = NvidiaModelRouter.MODEL_FAST
-
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
-        private val KEY_EXPLICIT_DEMO = booleanPreferencesKey("explicit_demo")
         private val KEY_API_FORMAT = stringPreferencesKey("api_format")
         private val KEY_AUTH_TYPE = stringPreferencesKey("auth_type")
         private val KEY_CUSTOM_ENDPOINT = stringPreferencesKey("custom_endpoint_path")

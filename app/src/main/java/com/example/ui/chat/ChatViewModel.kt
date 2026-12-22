@@ -7,16 +7,12 @@ import com.example.data.remote.sse.StreamEvent
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.Conversation
 import com.example.domain.model.MessageRole
-import com.example.domain.model.ModelCategory
-import com.example.domain.model.ModelSelection
-import com.example.domain.model.NvidiaModelRouter
 import com.example.domain.model.ServerConfig
 import com.example.domain.repository.ChatHistoryRepository
 import com.example.domain.repository.ChatNetworkRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,8 +24,8 @@ import javax.inject.Inject
 
 /**
  * Sohbet ekranı durum yönetimi.
- * Sunucu adresi yapılandırıldığında gerçek OkHttp SSE / Ollama NDJSON streaming kullanır;
- * yapılandırılmadığında ücretsiz demo modunda çalışır.
+ * Varsayılan olarak anahtarsız Gemini (Firebase AI Logic) streaming akışını kullanır;
+ * isteğe bağlı olarak özel yerel sunucu (Ollama / LM Studio) ile de çalışabilir.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -38,7 +34,7 @@ class ChatViewModel @Inject constructor(
     private val historyRepository: ChatHistoryRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ChatUiState())
+    private val _uiState = MutableStateFlow(ChatUiState(isLiveServer = true, modelLabel = "Çevrimiçi"))
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     private val searchQueryFlow = MutableStateFlow("")
@@ -50,8 +46,8 @@ class ChatViewModel @Inject constructor(
                 _uiState.update { state ->
                     state.copy(
                         serverConfig = config,
-                        isLiveServer = config.isConfigured,
-                        modelLabel = if (config.isConfigured) "Çevrimiçi" else "Hazır"
+                        isLiveServer = true,
+                        modelLabel = "Çevrimiçi"
                     )
                 }
             }
@@ -158,7 +154,7 @@ class ChatViewModel @Inject constructor(
         val current = _uiState.value
         _uiState.value = ChatUiState(
             modelLabel = current.modelLabel,
-            isLiveServer = current.isLiveServer,
+            isLiveServer = true,
             serverConfig = current.serverConfig,
             conversations = current.conversations,
             isLoadingHistory = current.isLoadingHistory,
@@ -184,7 +180,7 @@ class ChatViewModel @Inject constructor(
         persistCurrentConversation()
     }
 
-    fun onSendMessage(overridePrompt: String? = null, isVoiceMode: Boolean = false) {
+    fun onSendMessage(overridePrompt: String? = null) {
         val state = _uiState.value
         if (state.isGenerating || state.isThinking) return
 
@@ -220,37 +216,25 @@ class ChatViewModel @Inject constructor(
         val createdAt = if (state.conversationCreatedAt > 0L) state.conversationCreatedAt else now
         val title = state.conversationTitle.ifBlank { generateSmartTitle(prompt) }
 
-        val selection = resolveModelSelection(
-            config = state.serverConfig,
-            prompt = prompt,
-            hasImage = !imageUri.isNullOrBlank() ||
-                (editingId != null && !updatedMessages.lastOrNull()?.imageUri.isNullOrBlank()),
-            isVoiceMode = isVoiceMode,
-            history = updatedMessages
-        )
-
         val aiPlaceholderId = UUID.randomUUID().toString()
         val aiPlaceholder = ChatMessage(
             id = aiPlaceholderId,
             conversationId = convId,
             role = MessageRole.ASSISTANT,
             content = "",
-            modelId = selection?.modelId,
-            modelCategory = selection?.category,
             isStreaming = false,
             timestamp = now
         )
 
         val normalizedMessages = updatedMessages.map { it.copy(conversationId = convId) }
 
-        val nextModelLabel = if (state.serverConfig.isConfigured) "Çevrimiçi" else "Hazır"
-
         _uiState.update {
             it.copy(
                 conversationId = convId,
                 conversationTitle = title,
                 conversationCreatedAt = createdAt,
-                modelLabel = nextModelLabel,
+                modelLabel = "Çevrimiçi",
+                isLiveServer = true,
                 messages = normalizedMessages + aiPlaceholder,
                 inputText = "",
                 attachedImageUri = null,
@@ -261,46 +245,14 @@ class ChatViewModel @Inject constructor(
         }
         persistCurrentConversation()
 
-        if (state.serverConfig.isConfigured) {
-            val baseConfig = if (selection != null) {
-                state.serverConfig.copy(modelName = selection.modelId)
-            } else {
-                state.serverConfig
-            }
-            val effectivePrompt = ensureSalihaPersona(baseConfig.systemPrompt)
-            val effectiveConfig = if (isVoiceMode) {
-                baseConfig.copy(
-                    systemPrompt = buildLiveVoiceSystemPrompt(effectivePrompt),
-                    temperature = baseConfig.temperature.coerceAtLeast(0.75f)
-                )
-            } else {
-                baseConfig.copy(systemPrompt = effectivePrompt)
-            }
-            val liveHistory = if (isVoiceMode) updatedMessages.takeLast(6) else updatedMessages
-            val disableThinking = isVoiceMode || effectiveConfig.modelName == NvidiaModelRouter.MODEL_FAST
-            val maxTokens = if (isVoiceMode) 180 else null
-            startRealStream(
-                messageId = aiPlaceholderId,
-                config = effectiveConfig,
-                history = liveHistory,
-                allowFallback = state.serverConfig.isNvidiaEndpoint() &&
-                    state.serverConfig.autoModelSelection &&
-                    effectiveConfig.modelName != NvidiaModelRouter.MODEL_FAST,
-                maxTokens = maxTokens,
-                disableThinking = disableThinking
-            )
-        } else {
-            val simulatedReply = if (isVoiceMode) {
-                buildLiveDemoResponse(prompt)
-            } else {
-                SampleChatData.buildSimulatedResponse(prompt)
-            }
-            startSimulatedStream(
-                messageId = aiPlaceholderId,
-                fullText = simulatedReply,
-                isVoiceMode = isVoiceMode
-            )
-        }
+        val effectiveConfig = state.serverConfig.copy(
+            systemPrompt = ensureSalihaPersona(state.serverConfig.systemPrompt)
+        )
+        startRealStream(
+            messageId = aiPlaceholderId,
+            config = effectiveConfig,
+            history = updatedMessages
+        )
     }
 
     fun onStartEdit(message: ChatMessage) {
@@ -332,22 +284,10 @@ class ChatViewModel @Inject constructor(
         if (targetIndex < 0) return
 
         val historyBefore = messages.take(targetIndex)
-        val previousUserMessage = historyBefore.lastOrNull { it.role == MessageRole.USER }
-        val previousUserPrompt = previousUserMessage?.content ?: "Merhaba"
-        val selection = resolveModelSelection(
-            config = state.serverConfig,
-            prompt = previousUserPrompt,
-            hasImage = !previousUserMessage?.imageUri.isNullOrBlank(),
-            isVoiceMode = false,
-            history = historyBefore
-        )
-
         val resetMessages = messages.mapIndexed { index, msg ->
             if (index == targetIndex) {
                 msg.copy(
                     content = "",
-                    modelId = selection?.modelId,
-                    modelCategory = selection?.category,
                     isStreaming = false,
                     isError = false,
                     errorType = null
@@ -357,41 +297,24 @@ class ChatViewModel @Inject constructor(
             }
         }
 
-        val nextModelLabel = if (state.serverConfig.isConfigured) "Çevrimiçi" else "Hazır"
-
         _uiState.update {
             it.copy(
-                modelLabel = nextModelLabel,
+                modelLabel = "Çevrimiçi",
+                isLiveServer = true,
                 messages = resetMessages,
                 isThinking = true,
                 isGenerating = false
             )
         }
 
-        if (state.serverConfig.isConfigured) {
-            val baseConfig = if (selection != null) {
-                state.serverConfig.copy(modelName = selection.modelId)
-            } else {
-                state.serverConfig
-            }
-            val effectiveConfig = baseConfig.copy(
-                systemPrompt = ensureSalihaPersona(baseConfig.systemPrompt)
-            )
-            startRealStream(
-                messageId = assistantMessage.id,
-                config = effectiveConfig,
-                history = historyBefore,
-                allowFallback = state.serverConfig.isNvidiaEndpoint() &&
-                    state.serverConfig.autoModelSelection &&
-                    effectiveConfig.modelName != NvidiaModelRouter.MODEL_FAST,
-                disableThinking = effectiveConfig.modelName == NvidiaModelRouter.MODEL_FAST
-            )
-        } else {
-            startSimulatedStream(
-                messageId = assistantMessage.id,
-                fullText = SampleChatData.buildSimulatedResponse(previousUserPrompt)
-            )
-        }
+        val effectiveConfig = state.serverConfig.copy(
+            systemPrompt = ensureSalihaPersona(state.serverConfig.systemPrompt)
+        )
+        startRealStream(
+            messageId = assistantMessage.id,
+            config = effectiveConfig,
+            history = historyBefore
+        )
     }
 
     fun onRetry(errorMessage: ChatMessage) {
@@ -440,39 +363,10 @@ class ChatViewModel @Inject constructor(
         return if (cleaned.length <= 36) cleaned else "${cleaned.take(35).trimEnd()}…"
     }
 
-    private fun resolveModelSelection(
-        config: ServerConfig,
-        prompt: String,
-        hasImage: Boolean,
-        isVoiceMode: Boolean,
-        history: List<ChatMessage>
-    ): ModelSelection? {
-        if (!config.isConfigured) return null
-        return if (config.isNvidiaEndpoint() && config.autoModelSelection) {
-            NvidiaModelRouter.selectModel(
-                prompt = prompt,
-                hasImage = hasImage,
-                isVoiceMode = isVoiceMode,
-                history = history
-            )
-        } else {
-            null
-        }
-    }
-
-    private fun shouldFallbackToFast(error: AppError): Boolean = when (error) {
-        is AppError.HttpError -> error.code == 400 || error.code == 404
-        is AppError.ServerError -> error.code == 502 || error.code == 503
-        else -> false
-    }
-
     private fun startRealStream(
         messageId: String,
         config: ServerConfig,
-        history: List<ChatMessage>,
-        allowFallback: Boolean = false,
-        maxTokens: Int? = null,
-        disableThinking: Boolean = false
+        history: List<ChatMessage>
     ) {
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch {
@@ -480,9 +374,7 @@ class ChatViewModel @Inject constructor(
 
             networkRepository.streamChat(
                 config = config,
-                history = history,
-                maxTokens = maxTokens,
-                disableThinking = disableThinking
+                history = history
             ).collect { event ->
                 when (event) {
                     is StreamEvent.Token -> {
@@ -517,50 +409,6 @@ class ChatViewModel @Inject constructor(
                     }
 
                     is StreamEvent.Failure -> {
-                        // Model chat_template_kwargs parametresini reddederse otomatik olarak tekrar dene
-                        if (disableThinking && builder.isEmpty() &&
-                            event.error is AppError.HttpError &&
-                            (event.error.code == 400 || event.error.code == 422)
-                        ) {
-                            startRealStream(
-                                messageId = messageId,
-                                config = config,
-                                history = history,
-                                allowFallback = allowFallback,
-                                maxTokens = maxTokens,
-                                disableThinking = false
-                            )
-                            return@collect
-                        }
-
-                        if (allowFallback && builder.isEmpty() && shouldFallbackToFast(event.error)) {
-                            val fallbackModel = NvidiaModelRouter.MODEL_FAST
-                            _uiState.update { state ->
-                                state.copy(
-                                    modelLabel = "Çevrimiçi",
-                                    messages = state.messages.map { msg ->
-                                        if (msg.id == messageId) {
-                                            msg.copy(
-                                                modelId = fallbackModel,
-                                                modelCategory = ModelCategory.FAST
-                                            )
-                                        } else {
-                                            msg
-                                        }
-                                    }
-                                )
-                            }
-                            startRealStream(
-                                messageId = messageId,
-                                config = config.copy(modelName = fallbackModel),
-                                history = history,
-                                allowFallback = false,
-                                maxTokens = maxTokens,
-                                disableThinking = true
-                            )
-                            return@collect
-                        }
-
                         val readable = formatErrorMessage(event.error)
                         _uiState.update { state ->
                             state.copy(
@@ -587,54 +435,6 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun startSimulatedStream(
-        messageId: String,
-        fullText: String,
-        isVoiceMode: Boolean = false
-    ) {
-        streamingJob?.cancel()
-        streamingJob = viewModelScope.launch {
-            delay(if (isVoiceMode) 320L else 800L)
-
-            _uiState.update { state ->
-                state.copy(
-                    isThinking = false,
-                    isGenerating = true,
-                    messages = state.messages.map { msg ->
-                        if (msg.id == messageId) msg.copy(isStreaming = true) else msg
-                    }
-                )
-            }
-
-            val chunks = Regex("\\S+\\s*|\n+").findAll(fullText).map { it.value }.toList()
-            val builder = StringBuilder()
-
-            for (chunk in chunks) {
-                builder.append(chunk)
-                val snapshot = builder.toString()
-                _uiState.update { state ->
-                    state.copy(
-                        messages = state.messages.map { msg ->
-                            if (msg.id == messageId) msg.copy(content = snapshot) else msg
-                        }
-                    )
-                }
-                delay(if (isVoiceMode) 18L else 28L)
-            }
-
-            _uiState.update { state ->
-                state.copy(
-                    isGenerating = false,
-                    isThinking = false,
-                    messages = state.messages.map { msg ->
-                        if (msg.id == messageId) msg.copy(isStreaming = false) else msg
-                    }
-                )
-            }
-            persistCurrentConversation()
-        }
-    }
-
     private fun ensureSalihaPersona(basePrompt: String): String {
         val persona = ServerConfig.DEFAULT_SYSTEM_PROMPT
         val trimmed = basePrompt.trim()
@@ -645,38 +445,14 @@ class ChatViewModel @Inject constructor(
         return "$persona\n\n$trimmed"
     }
 
-    private fun buildLiveVoiceSystemPrompt(basePrompt: String): String {
-        val voiceRules = """
-            Şu an canlı sesli sohbet (Saliha Live) modundasın. Karşında biriyle telefonda konuşur gibi çok hızlı, sıcak, doğal ve günlük Türkçe konuş.
-            Yanıtın doğrudan sesli okunacak: Markdown, yıldız, başlık, tablo, madde işareti veya kod bloğu kullanma.
-            1 veya 2 kısa, net ve samimi cümleyle doğrudan cevap ver; gereksiz uzatma.
-        """.trimIndent()
-        return if (basePrompt.isBlank()) voiceRules else "$basePrompt\n\n$voiceRules"
-    }
-
-    private fun buildLiveDemoResponse(prompt: String): String {
-        val lower = prompt.lowercase().trim()
-        if (lower.contains("merhaba") || lower.contains("selam") || lower.contains("hey") ||
-            lower.contains("kimsin") || lower.contains("adın ne") || lower.contains("kim yaptı")
-        ) {
-            return "Merhaba! Ben Saliha, beni baban Uğur yaptı. Bugün seninle ne üzerine konuşalım?"
-        }
-        val shortPrompt = prompt.trim().take(60)
-        return listOf(
-            "Hmm, güzel soru… Aslında \"$shortPrompt\" konusunu şöyle düşünebiliriz. ",
-            "En pratik yaklaşım önce küçük bir adımla başlayıp sonucunu canlı görmek oluyor. ",
-            "İstersen hemen senin için daha detaylı bir örnek üzerinden geçelim, ne dersin?"
-        ).joinToString("")
-    }
-
     private fun formatErrorMessage(error: AppError): String = when (error) {
-        AppError.NoConnection -> "Sunucuya bağlanılamadı. İnternet bağlantınızı ve sunucu adresini kontrol edin."
-        AppError.Timeout -> "İstek zaman aşımına uğradı. Sunucu yoğun olabilir veya yanıt vermiyor."
-        AppError.Unauthorized -> "Yetkilendirme başarısız (401). AI Studio Secrets panelindeki NVIDIA_API_KEY değerini kontrol edin."
-        AppError.RateLimited -> "Çok fazla istek gönderildi (429). Lütfen biraz bekleyip tekrar deneyin."
+        AppError.NoConnection -> "İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin."
+        AppError.Timeout -> "İstek zaman aşımına uğradı. Lütfen tekrar deneyin."
+        AppError.Unauthorized -> "Yetkilendirme başarısız. Lütfen daha sonra tekrar deneyin."
+        AppError.RateLimited -> "Çok fazla istek gönderildi (429). Biraz bekleyip tekrar deneyin."
         is AppError.ServerError -> "Sunucu hatası oluştu (${error.code}). ${error.detail.orEmpty()}".trim()
-        is AppError.HttpError -> "HTTP hatası (${error.code}). ${error.detail.orEmpty()}".trim()
-        is AppError.InvalidConfiguration -> "Sunucu ayarı geçersiz: ${error.reason}"
+        is AppError.HttpError -> "İstek başarısız (${error.code}). ${error.detail.orEmpty()}".trim()
+        is AppError.InvalidConfiguration -> "Ayar geçersiz: ${error.reason}"
         is AppError.Unknown -> error.detail ?: "Beklenmeyen bir hata oluştu."
     }
 }

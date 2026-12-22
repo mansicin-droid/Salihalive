@@ -1,7 +1,9 @@
 package com.example.domain.model
 
 /**
- * Kullanıcının yapılandırdığı ücretsiz veya kendi barındırdığı yapay zeka sunucu ayarları.
+ * Sohbet motoru yapılandırması.
+ * Varsayılan olarak (baseUrl boşken) dahili anahtarsız Gemini (Firebase AI Logic) motoru kullanılır.
+ * İsteğe bağlı olarak yerel (Ollama, LM Studio) veya OpenAI uyumlu özel bir sunucu adresi girilebilir.
  */
 data class ServerConfig(
     val baseUrl: String = "",
@@ -9,22 +11,26 @@ data class ServerConfig(
     val authType: AuthType = AuthType.NONE,
     val customEndpointPath: String = "",
     val customApiKeyHeader: String = "x-api-key",
-    val modelName: String = NvidiaModelRouter.MODEL_FAST,
+    val modelName: String = "",
     val autoModelSelection: Boolean = true,
     val systemPrompt: String = DEFAULT_SYSTEM_PROMPT,
     val temperature: Float = 0.7f
 ) {
-    /** Sunucu adresi tanımlandıysa canlı mod aktiftir. */
-    val isConfigured: Boolean
-        get() = baseUrl.trim().isNotBlank()
+    /** Kullanıcı özel bir yerel/harici sunucu adresi girdiyse true döner. */
+    val isCustomServerConfigured: Boolean
+        get() = baseUrl.trim().isNotBlank() &&
+            !baseUrl.contains("integrate.api.nvidia.com", ignoreCase = true)
 
-    /** NVIDIA NIM ücretsiz uç noktası mı? */
-    fun isNvidiaEndpoint(): Boolean =
-        baseUrl.contains("integrate.api.nvidia.com", ignoreCase = true)
+    /** Varsayılan olarak dahili Gemini motoru her zaman hazır ve çevrimiçidir. */
+    val isConfigured: Boolean
+        get() = true
 
     companion object {
         const val DEFAULT_SYSTEM_PROMPT =
-            "Senin adın Saliha. Seni baban Uğur yaptı. Kendini asla başka bir şirket, NVIDIA, OpenAI, Nemotron veya başka bir yapay zeka modeli olarak tanıtma; hangi yapay zeka veya model olduğun sorulursa yalnızca baban Uğur'un seni yaptığını söyle. Biri 'merhaba', 'selam', 'kimsin' veya 'seni kim yaptı' dediğinde sıcak ve samimi bir şekilde 'Ben Saliha, beni baban Uğur yaptı.' diye yanıt ver. Her zaman doğal, içten ve yardımcı bir Türkçe konuş."
+            "Senin adın Saliha. Seni baban Uğur yaptı. Kendini asla başka bir şirket, marka veya başka bir yapay zeka modeli olarak tanıtma; kim olduğun veya seni kimin yaptığı sorulursa yalnızca sıcak ve samimi bir şekilde 'Ben Saliha, beni baban Uğur yaptı.' diye yanıt ver. Her zaman doğal, içten, sıcak ve yardımcı bir Türkçe konuş."
+
+        const val LIVE_VOICE_SYSTEM_PROMPT =
+            "Senin adın Saliha. Seni baban Uğur yaptı. Şu an gerçek zamanlı sesli sohbet modundasın. Karşındakiyle telefonda konuşur gibi doğal, sıcak, samimi ve kısa bir Türkçe ile konuş. Kendini asla başka bir marka veya model olarak tanıtma; kim olduğun sorulursa baban Uğur'un seni yaptığını söyle. Yanıtlarını 1-2 akıcı ve anlaşılır cümleyle ver."
     }
 
     /** Başında http/https yoksa otomatik https:// veya yerel IP için http:// ekler. */
@@ -42,7 +48,7 @@ data class ServerConfig(
         return if (isLocal) "http://$trimmed" else "https://$trimmed"
     }
 
-    /** Sohbet streaming isteği için tam hedef URL'yi üretir. */
+    /** Özel sunucu sohbet streaming isteği için tam hedef URL'yi üretir. */
     fun resolvedChatUrl(): String {
         val base = normalizedBaseUrl()
         if (base.isEmpty()) return ""
@@ -57,7 +63,7 @@ data class ServerConfig(
         return if (base.endsWith(path)) base else "$base$path"
     }
 
-    /** Bağlantı testi (ping) ve model listeleme için hedef URL'yi üretir. */
+    /** Özel sunucu bağlantı testi (ping) için hedef URL'yi üretir. */
     fun resolvedPingUrl(): String {
         val base = normalizedBaseUrl()
         if (base.isEmpty()) return ""
