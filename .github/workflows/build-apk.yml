@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Assemble Debug APK
+    name: Assemble Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -48,25 +48,36 @@ jobs:
             echo "Warning: sdkmanager not found in $SDK_DIR; relying on preinstalled SDK."
           fi
 
-      - name: Restore debug.keystore for Gradle signingConfig
+      - name: Configure release keystore (alias 'upload')
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          if [ -f "debug.keystore.base64" ] && [ -s "debug.keystore.base64" ]; then
-            echo "Decoding debug.keystore from debug.keystore.base64..."
-            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
-          fi
-          if [ ! -s "debug.keystore" ]; then
-            echo "Generating fallback debug.keystore with keytool..."
+          KS_PATH="${{ github.workspace }}/my-upload-key.jks"
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ]; then
+            echo "Restoring release keystore from GitHub Secrets..."
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_PATH"
+            STORE_PW="$RELEASE_STORE_PASSWORD"
+            KEY_PW="${RELEASE_KEY_PASSWORD:-$RELEASE_STORE_PASSWORD}"
+          else
+            echo "No RELEASE_KEYSTORE_BASE64 secret set; generating temporary release keystore (alias: upload)..."
+            STORE_PW="saliharelease"
+            KEY_PW="saliharelease"
             keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
+              -keystore "$KS_PATH" \
+              -storepass "$STORE_PW" \
+              -alias upload \
+              -keypass "$KEY_PW" \
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+              -dname "CN=Saliha AI,O=Saliha,C=TR"
           fi
-          ls -lh debug.keystore
+          echo "KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$STORE_PW" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PW" >> "$GITHUB_ENV"
+          keytool -list -v -keystore "$KS_PATH" -storepass "$STORE_PW" -alias upload | grep -E "SHA1:|SHA256:" || true
 
       - name: Prepare .env for Secrets Gradle Plugin
         run: |
@@ -94,6 +105,9 @@ jobs:
             echo "::error::app/google-services.json is missing! Commit app/google-services.json to the repo or set the GOOGLE_SERVICES_JSON GitHub Secret (raw JSON or Base64)."
             exit 1
           fi
+          if [ ! -s "app/src/main/res/values/firebase_applet_config.xml" ]; then
+            echo "::warning::app/src/main/res/values/firebase_applet_config.xml not found; reCAPTCHA App Check requires recaptcha_site_key."
+          fi
           ls -lh app/google-services.json
 
       - name: Make gradlew executable
@@ -104,23 +118,28 @@ jobs:
         with:
           cache-read-only: false
 
-      - name: Build Debug APK
+      - name: Build Release APK
         run: |
-          ./gradlew :app:assembleDebug \
+          ./gradlew :app:assembleRelease \
             --stacktrace \
             --no-daemon \
             --no-configuration-cache \
             -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
 
-      - name: Write APK summary
+      - name: Write APK & Fingerprint Summary
         run: |
-          echo "### Saliha AI APK Ready" >> "$GITHUB_STEP_SUMMARY"
-          ls -lh app/build/outputs/apk/debug/*.apk >> "$GITHUB_STEP_SUMMARY"
+          echo "### Saliha AI Release APK Ready" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh app/build/outputs/apk/release/*.apk >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "#### Release Signing Certificate Fingerprints" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias upload | grep -E "SHA1:|SHA256:" >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload Debug APK artifact
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Saliha-AI-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: Saliha-AI-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30

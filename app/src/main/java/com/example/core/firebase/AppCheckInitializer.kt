@@ -50,6 +50,25 @@ fun ensureFirebaseInitialized(context: Context): Boolean {
 }
 
 /**
+ * Sadece debug derlemelerinde, bu cihazda DebugAppCheckProviderFactory tarafından üretilen
+ * yerel debug token'ını (SharedPreferences'tan) okur; ADB/Logcat olmadan Firebase Console'a
+ * eklenebilmesini sağlar. Release derlemelerinde her zaman null döner.
+ */
+fun getLocalDebugAppCheckToken(context: Context): String? {
+    if (!BuildConfig.DEBUG) return null
+    return runCatching {
+        val appContext = context.applicationContext ?: context
+        if (FirebaseApp.getApps(appContext).isEmpty()) return@runCatching null
+        val persistenceKey = FirebaseApp.getInstance().persistenceKey
+        val prefs = appContext.getSharedPreferences(
+            "$DEBUG_STORE_PREFIX$persistenceKey",
+            Context.MODE_PRIVATE
+        )
+        prefs.getString(DEBUG_SECRET_KEY, null)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+}
+
+/**
  * Firebase AI Logic (Gemini & Gemini Live) isteklerinin yetkilendirilmesi için
  * App Check sağlayıcısını yapılandırır. MainActivity.onCreate() içinde setContent'ten
  * önce ve launch intent ile çağrılmalıdır.

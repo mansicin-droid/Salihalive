@@ -12,6 +12,7 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.util.Log
 import com.example.core.firebase.ensureFirebaseInitialized
+import com.example.core.firebase.getLocalDebugAppCheckToken
 import com.example.domain.model.ServerConfig
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -85,19 +86,66 @@ class GeminiLiveVoiceManager(
     private var previousAudioMode: Int? = null
     private var previousSpeakerphone: Boolean? = null
 
-    private val liveModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
-            modelName = LIVE_MODEL_NAME,
-            generationConfig = liveGenerationConfig {
-                responseModality = ResponseModality.AUDIO
+    private fun createLiveModel(
+        includeTranscriptions: Boolean,
+        includeSpeechConfig: Boolean
+    ) = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
+        modelName = LIVE_MODEL_NAME,
+        generationConfig = liveGenerationConfig {
+            responseModality = ResponseModality.AUDIO
+            if (includeSpeechConfig) {
                 speechConfig = SpeechConfig(voice = Voice(VOICE_FEMALE_KORE))
+            }
+            if (includeTranscriptions) {
                 inputAudioTranscription = AudioTranscriptionConfig()
                 outputAudioTranscription = AudioTranscriptionConfig()
-            },
-            systemInstruction = content {
-                text(ServerConfig.LIVE_VOICE_SYSTEM_PROMPT)
             }
+        },
+        systemInstruction = content {
+            text(ServerConfig.LIVE_VOICE_SYSTEM_PROMPT)
+        }
+    )
+
+    private suspend fun connectWithFallback(): LiveSession {
+        val attempts = listOf(
+            Triple(true, true, "Kore+transcriptions"),
+            Triple(false, true, "Kore only"),
+            Triple(false, false, "default voice minimal")
         )
+        var lastError: Exception? = null
+        for ((withTranscriptions, withSpeech, label) in attempts) {
+            if (!sessionRunning.get()) throw CancellationException("Session stopped")
+            try {
+                Log.d(TAG, "Connecting to Gemini Live ($LIVE_MODEL_NAME, $label)…")
+                return createLiveModel(
+                    includeTranscriptions = withTranscriptions,
+                    includeSpeechConfig = withSpeech
+                ).connect()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                val msg = buildString {
+                    append(e.javaClass.simpleName)
+                    append(": ")
+                    append(e.message.orEmpty())
+                    e.cause?.let { cause ->
+                        append(" | cause=")
+                        append(cause.javaClass.simpleName)
+                        append(": ")
+                        append(cause.message.orEmpty())
+                    }
+                }
+                Log.w(TAG, "Gemini Live connect attempt ($label) failed: $msg", e)
+                val lower = msg.lowercase()
+                if ("app check" in lower || "401" in lower || "403" in lower || "unauthorized" in lower) {
+                    throw e
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("Gemini Live bağlantısı kurulamadı.")
     }
 
     fun startSession() {
@@ -128,8 +176,7 @@ class GeminiLiveVoiceManager(
                     return@launch
                 }
 
-                Log.d(TAG, "Connecting to Gemini Live ($LIVE_MODEL_NAME, voice=$VOICE_FEMALE_KORE)…")
-                val session = liveModel.connect()
+                val session = connectWithFallback()
                 if (!sessionRunning.get()) {
                     runCatching { session.close() }
                     return@launch
@@ -140,7 +187,10 @@ class GeminiLiveVoiceManager(
                 emitAudioLevel(0.08f)
 
                 startReceiveLoop(session)
-                startRecordingLoop(session)
+                kotlinx.coroutines.delay(200L)
+                if (sessionRunning.get()) {
+                    startRecordingLoop(session)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SecurityException) {
@@ -151,9 +201,7 @@ class GeminiLiveVoiceManager(
                 Log.e(TAG, "Failed to start Gemini Live session", e)
                 if (sessionRunning.get()) {
                     sessionRunning.set(false)
-                    val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: "Canlı sesli bağlantı kurulamadı."
-                    emitError(msg)
+                    emitError(formatReadableLiveError(e))
                 }
                 cleanupAudioOnly()
             }
@@ -281,7 +329,7 @@ class GeminiLiveVoiceManager(
                 Log.e(TAG, "Gemini Live receive loop failed", e)
                 if (sessionRunning.get()) {
                     sessionRunning.set(false)
-                    emitError(e.localizedMessage ?: "Ses bağlantısı kesildi.")
+                    emitError(formatReadableLiveError(e))
                     cleanupAudioOnly()
                 }
             }
@@ -495,6 +543,29 @@ class GeminiLiveVoiceManager(
     private fun emitAssistantTranscript(text: String) {
         scope.launch {
             withContext(Dispatchers.Main.immediate) { onAssistantTranscript(text) }
+        }
+    }
+
+    private fun formatReadableLiveError(e: Exception): String {
+        val raw = buildString {
+            append(e.localizedMessage ?: e.message.orEmpty())
+            e.cause?.message?.takeIf { it.isNotBlank() }?.let { causeMsg ->
+                if (!contains(causeMsg)) {
+                    if (isNotBlank()) append(" — ")
+                    append(causeMsg)
+                }
+            }
+        }.ifBlank { e.javaClass.simpleName }
+        val lower = raw.lowercase()
+        val tokenHint = getLocalDebugAppCheckToken(appContext)?.let { token ->
+            "\n\nBu cihazın Debug Token'ı:\n$token"
+        }.orEmpty()
+        return when {
+            "channel was closed by the server" in lower ->
+                "Sunucu ses bağlantısını kapattı ($raw). Firebase Console → App Check → Apps → Manage debug tokens bölümüne cihaz token'ını ekleyip tekrar deneyin.$tokenHint"
+            "app check" in lower || "403" in lower ->
+                "App Check doğrulaması reddedildi ($raw). Firebase Console → App Check → Apps → Manage debug tokens bölümüne cihaz token'ını ekleyin.$tokenHint"
+            else -> raw
         }
     }
 
