@@ -11,6 +11,7 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.util.Log
+import com.example.core.firebase.ensureFirebaseInitialized
 import com.example.domain.model.ServerConfig
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -116,6 +117,16 @@ class GeminiLiveVoiceManager(
                 val track = createAudioTrack()
                 audioTrack = track
                 track.play()
+
+                if (!ensureFirebaseInitialized(appContext)) {
+                    sessionRunning.set(false)
+                    emitError(
+                        "Bu APK içinde Firebase yapılandırması (app/google-services.json) eksik. " +
+                            "GitHub deposuna app/google-services.json dosyasını ekleyip yeniden derleyin."
+                    )
+                    cleanupAudioOnly()
+                    return@launch
+                }
 
                 Log.d(TAG, "Connecting to Gemini Live ($LIVE_MODEL_NAME, voice=$VOICE_FEMALE_KORE)…")
                 val session = liveModel.connect()

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import com.example.core.common.AppError
+import com.example.core.firebase.ensureFirebaseInitialized
 import com.example.data.remote.sse.StreamEvent
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.ConnectionTestResult
@@ -170,6 +171,18 @@ class GeminiChatClient @Inject constructor(
         history: List<ChatMessage>,
         maxTokens: Int? = null
     ): Flow<StreamEvent> = flow {
+        if (!ensureFirebaseInitialized(context)) {
+            emit(
+                StreamEvent.Failure(
+                    AppError.InvalidConfiguration(
+                        "Bu APK içinde Firebase yapılandırması (app/google-services.json) eksik. " +
+                            "GitHub deposuna app/google-services.json dosyasını ekleyip yeniden derleyin."
+                    )
+                )
+            )
+            return@flow
+        }
+
         val validMessages = history.filter {
             !it.isError && (it.content.isNotBlank() || !it.imageUri.isNullOrBlank())
         }
@@ -221,6 +234,12 @@ class GeminiChatClient @Inject constructor(
     }.flowOn(Dispatchers.IO)
 
     suspend fun testConnection(): ConnectionTestResult {
+        if (!ensureFirebaseInitialized(context)) {
+            return ConnectionTestResult(
+                success = false,
+                message = "Bu APK içinde Firebase yapılandırması (app/google-services.json) eksik."
+            )
+        }
         val start = System.currentTimeMillis()
         return try {
             val reply = runWithFallback(defaultPrimaryModel, defaultFallbackModel) { model ->

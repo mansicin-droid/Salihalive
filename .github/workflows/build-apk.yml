@@ -76,6 +76,26 @@ jobs:
             touch .env
           fi
 
+      - name: Verify Firebase configuration (app/google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -s "app/google-services.json" ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            TRIMMED="$(printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]')"
+            if printf '%s' "$TRIMMED" | grep -q '^{'; then
+              echo "Restoring app/google-services.json from raw JSON secret..."
+              printf "%s\n" "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            else
+              echo "Decoding app/google-services.json from Base64 secret..."
+              printf '%s' "$TRIMMED" | base64 -d > app/google-services.json || rm -f app/google-services.json
+            fi
+          fi
+          if [ ! -s "app/google-services.json" ]; then
+            echo "::error::app/google-services.json is missing! Commit app/google-services.json to the repo or set the GOOGLE_SERVICES_JSON GitHub Secret (raw JSON or Base64)."
+            exit 1
+          fi
+          ls -lh app/google-services.json
+
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 

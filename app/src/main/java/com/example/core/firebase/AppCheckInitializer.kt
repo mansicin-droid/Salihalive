@@ -15,6 +15,39 @@ private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
+private const val GOOGLE_APP_ID_RES = "google_app_id"
+
+/**
+ * APK içinde google-services.json kaynaklarının (google_app_id) derlenmiş olup olmadığını kontrol edip
+ * varsayılan FirebaseApp örneğini güvenle başlatır.
+ */
+fun ensureFirebaseInitialized(context: Context): Boolean {
+    val appContext = context.applicationContext ?: context
+    if (FirebaseApp.getApps(appContext).isNotEmpty()) {
+        return true
+    }
+
+    val appIdResId = appContext.resources.getIdentifier(
+        GOOGLE_APP_ID_RES,
+        "string",
+        appContext.packageName
+    )
+    if (appIdResId == 0) {
+        Log.e(
+            TAG,
+            "Missing google_app_id string resource in ${appContext.packageName}. " +
+                "Ensure app/google-services.json was present when building this APK."
+        )
+        return false
+    }
+
+    val initialized = FirebaseApp.initializeApp(appContext)
+    if (initialized == null) {
+        Log.e(TAG, "FirebaseApp.initializeApp returned null despite google_app_id resource.")
+        return false
+    }
+    return true
+}
 
 /**
  * Firebase AI Logic (Gemini & Gemini Live) isteklerinin yetkilendirilmesi için
@@ -22,9 +55,10 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
  * önce ve launch intent ile çağrılmalıdır.
  */
 fun configureAppCheck(context: Context, intent: Intent?) {
+    val appContext = context.applicationContext ?: context
     try {
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+        if (!ensureFirebaseInitialized(appContext)) {
+            return
         }
 
         if (BuildConfig.DEBUG) {
@@ -32,7 +66,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 
             if (!debugToken.isNullOrEmpty()) {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
-                val prefs = context.getSharedPreferences(
+                val prefs = appContext.getSharedPreferences(
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
                 )
@@ -50,13 +84,13 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
-            val resId = context.resources.getIdentifier(
+            val resId = appContext.resources.getIdentifier(
                 RECAPTCHA_SITE_KEY_RES,
                 "string",
-                context.packageName
+                appContext.packageName
             )
             if (resId != 0) {
-                val siteKey = context.getString(resId)
+                val siteKey = appContext.getString(resId)
                 if (siteKey.isNotBlank()) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
