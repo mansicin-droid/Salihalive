@@ -1,15 +1,19 @@
 package com.example.core.assistant
 
+import android.Manifest
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
+import androidx.core.content.ContextCompat
 
 private const val TAG = "SalihaDeviceActions"
 
@@ -53,12 +57,77 @@ object SalihaDeviceActions {
         return startSafe(context, intent)
     }
 
+    data class ContactMatch(val name: String, val phoneNumber: String)
+
+    fun hasContactsPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+
+    fun hasCallPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CALL_PHONE
+        ) == PackageManager.PERMISSION_GRANTED
+
+    fun findContactMatches(context: Context, query: String): List<ContactMatch> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty() || !hasContactsPermission(context)) return emptyList()
+        val matches = mutableListOf<ContactMatch>()
+        val seenNumbers = mutableSetOf<String>()
+        runCatching {
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            )
+            val selection = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?"
+            val selectionArgs = arrayOf("%$trimmed%")
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+            )?.use { cursor ->
+                val nameIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && matches.size < 5) {
+                    val name = cursor.getString(nameIdx)?.trim().orEmpty()
+                    val rawNum = cursor.getString(numIdx)?.trim().orEmpty()
+                    val normalized = rawNum.filter { it.isDigit() || it == '+' }
+                    if (name.isNotEmpty() && normalized.isNotEmpty() && seenNumbers.add(normalized)) {
+                        matches.add(ContactMatch(name = name, phoneNumber = normalized))
+                    }
+                }
+            }
+        }.onFailure { Log.w(TAG, "Contact search failed", it) }
+        return matches
+    }
+
     fun openDialer(context: Context, phoneNumber: String): Boolean {
         val cleaned = phoneNumber.filter { it.isDigit() || it == '+' }
         val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleaned")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return startSafe(context, intent)
+    }
+
+    /**
+     * CALL_PHONE izni verilmişse aramayı doğrudan başlatır; aksi halde güvenli biçimde
+     * arama ekranını (ACTION_DIAL) açar.
+     * @return Pair(doğrudanArandıMı, işlemBaşarılıMı)
+     */
+    fun placePhoneCallOrDial(context: Context, phoneNumber: String): Pair<Boolean, Boolean> {
+        val cleaned = phoneNumber.filter { it.isDigit() || it == '+' }
+        if (cleaned.isEmpty()) return false to false
+        if (hasCallPermission(context)) {
+            val callIntent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$cleaned")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (startSafe(context, callIntent)) return true to true
+        }
+        return false to openDialer(context, cleaned)
     }
 
     fun openWhatsAppDraft(context: Context, phone: String, message: String): Boolean {

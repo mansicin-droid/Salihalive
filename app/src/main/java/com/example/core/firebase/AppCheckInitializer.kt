@@ -69,6 +69,55 @@ fun getLocalDebugAppCheckToken(context: Context): String? {
 }
 
 /**
+ * APK'nın çalışma zamanındaki gerçek SHA-256 imza parmak izini okur.
+ * Release APK'larda reCAPTCHA Enterprise / Firebase App Check 403 hatasını teşhis etmek için kullanılır.
+ */
+fun getAppSigningSha256(context: Context): String? {
+    return runCatching {
+        val pm = context.packageManager
+        val sig = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+            )
+            val signingInfo = info.signingInfo ?: return@runCatching null
+            if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners.firstOrNull()
+            else signingInfo.signingCertificateHistory.firstOrNull()
+        } else {
+            @Suppress("DEPRECATION")
+            val info = pm.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.GET_SIGNATURES
+            )
+            @Suppress("DEPRECATION")
+            info.signatures?.firstOrNull()
+        } ?: return@runCatching null
+
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+        digest.joinToString(":") { byte -> "%02X".format(byte) }
+    }.getOrNull()
+}
+
+/**
+ * HTTP 403 App Check hatalarında derleme türüne göre net, uygulanabilir Türkçe açıklama üretir.
+ */
+fun buildAppCheckErrorHint(context: Context): String {
+    return if (BuildConfig.DEBUG) {
+        val token = getLocalDebugAppCheckToken(context)
+        if (!token.isNullOrBlank()) {
+            "\n\nBu cihazın App Check Debug Token'ı:\n$token\n\nFirebase Console → App Check → Apps → Manage debug tokens bölümüne ekleyip tekrar deneyin."
+        } else {
+            "\n\nDebug App Check belirteci bulunamadı. Uygulamayı AI Studio önizlemesinden veya yeniden başlatarak açmayı deneyin."
+        }
+    } else {
+        val sha256 = getAppSigningSha256(context)
+        val shaLine = sha256?.let { "\n\nBu APK'nın SHA-256 imzası:\n$it" }.orEmpty()
+        "\n\nRelease APK'larda App Check (reCAPTCHA Enterprise), APK'nın imza sertifikasının Google Cloud/Firebase'de kayıtlı olmasını ister. " +
+            "GitHub'da kalıcı keystore (RELEASE_KEYSTORE_BASE64) tanımlı değilse her derlemede geçici imza üretilir ve 403 hatası alınır.$shaLine"
+    }
+}
+
+/**
  * Firebase AI Logic (Gemini & Gemini Live) isteklerinin yetkilendirilmesi için
  * App Check sağlayıcısını yapılandırır. MainActivity.onCreate() içinde setContent'ten
  * önce ve launch intent ile çağrılmalıdır.

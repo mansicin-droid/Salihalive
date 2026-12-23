@@ -14,7 +14,7 @@ import android.util.Log
 import com.example.core.assistant.SalihaAssistantTools
 import com.example.core.assistant.SalihaToolExecutor
 import com.example.core.firebase.ensureFirebaseInitialized
-import com.example.core.firebase.getLocalDebugAppCheckToken
+import com.example.core.firebase.buildAppCheckErrorHint
 import com.example.domain.model.ServerConfig
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -621,14 +621,12 @@ class GeminiLiveVoiceManager(
             }
         }.ifBlank { e.javaClass.simpleName }
         val lower = raw.lowercase()
-        val tokenHint = getLocalDebugAppCheckToken(appContext)?.let { token ->
-            "\n\nBu cihazın Debug Token'ı:\n$token"
-        }.orEmpty()
+        val hint = buildAppCheckErrorHint(appContext)
         return when {
             "channel was closed by the server" in lower ->
-                "Sunucu ses bağlantısını kapattı ($raw). Firebase Console → App Check → Apps → Manage debug tokens bölümüne cihaz token'ını ekleyip tekrar deneyin.$tokenHint"
+                "Sunucu ses bağlantısını kapattı ($raw).$hint"
             "app check" in lower || "403" in lower ->
-                "App Check doğrulaması reddedildi ($raw). Firebase Console → App Check → Apps → Manage debug tokens bölümüne cihaz token'ını ekleyin.$tokenHint"
+                "App Check doğrulaması reddedildi ($raw).$hint"
             else -> raw
         }
     }

@@ -8,8 +8,8 @@ import android.util.Log
 import com.example.core.assistant.SalihaAssistantTools
 import com.example.core.assistant.SalihaToolExecutor
 import com.example.core.common.AppError
+import com.example.core.firebase.buildAppCheckErrorHint
 import com.example.core.firebase.ensureFirebaseInitialized
-import com.example.core.firebase.getLocalDebugAppCheckToken
 import com.example.data.remote.sse.StreamEvent
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.ConnectionTestResult
@@ -370,10 +370,8 @@ class GeminiChatClient @Inject constructor(
             e is IOException ->
                 AppError.NoConnection
             "app check" in lower || "403" in lower || "401" in lower -> {
-                val tokenHint = getLocalDebugAppCheckToken(context)?.let { token ->
-                    "\n\nBu cihazın App Check Debug Token'ı:\n$token\n\nFirebase Console → App Check → Apps → Manage debug tokens bölümüne ekleyip tekrar deneyin."
-                }.orEmpty()
-                AppError.HttpError(403, (msg.ifBlank { "App Check doğrulaması başarısız." }) + tokenHint)
+                val hint = buildAppCheckErrorHint(context)
+                AppError.HttpError(403, (msg.ifBlank { "App Check doğrulaması başarısız." }) + hint)
             }
             e is ServerException ->
                 AppError.ServerError(503, msg)

@@ -13,8 +13,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.LocalPharmacy
 import androidx.compose.material.icons.outlined.Mosque
@@ -68,6 +73,14 @@ internal fun HubToolsAndPrefsTab(
     val context = LocalContext.current
     var cityInput by remember(preferences.defaultCity) { mutableStateOf(preferences.defaultCity) }
     var torchOn by remember { mutableStateOf(false) }
+    var hasContactsPerm by remember { mutableStateOf(SalihaDeviceActions.hasContactsPermission(context)) }
+    var hasCallPerm by remember { mutableStateOf(SalihaDeviceActions.hasCallPermission(context)) }
+    val phonePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        hasContactsPerm = result[Manifest.permission.READ_CONTACTS] == true || SalihaDeviceActions.hasContactsPermission(context)
+        hasCallPerm = result[Manifest.permission.CALL_PHONE] == true || SalihaDeviceActions.hasCallPermission(context)
+    }
 
     // Canlı Pomodoro / 20-20-20 / Mutfak Zamanlayıcısı (#8, #13, #43)
     var timerSecondsLeft by remember { mutableIntStateOf(25 * 60) }
@@ -127,6 +140,63 @@ internal fun HubToolsAndPrefsTab(
                         }
                         Button(onClick = onDailySummaryToChat, modifier = Modifier.weight(1f)) {
                             Text("Günlük Özet")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Rehberden Kişi Bulma & Doğrudan Arama İzinleri
+        item {
+            val allGranted = hasContactsPerm && hasCallPerm
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(
+                    1.dp,
+                    if (allGranted) Color(0xFF34D399).copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.outlineVariant
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(14.dp)
+                ) {
+                    Icon(
+                        imageVector = if (allGranted) Icons.Outlined.CheckCircle else Icons.Outlined.Call,
+                        contentDescription = null,
+                        tint = if (allGranted) Color(0xFF34D399) else MaterialTheme.colorScheme.primary
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Rehber & Arama İzni",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (allGranted) {
+                                "Hazır: Saliha kişileri bulup doğrudan arayabilir."
+                            } else {
+                                "İsimle kişi bulup arama başlatmak için izin ver."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (!allGranted) {
+                        Button(
+                            onClick = {
+                                phonePermLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.READ_CONTACTS,
+                                        Manifest.permission.CALL_PHONE
+                                    )
+                                )
+                            }
+                        ) {
+                            Text("İzin Ver")
                         }
                     }
                 }

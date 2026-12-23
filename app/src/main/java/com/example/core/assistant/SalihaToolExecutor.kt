@@ -432,12 +432,98 @@ class SalihaToolExecutor @Inject constructor(
             )
         }
 
+        if (action == "call_contact") {
+            if (value.isBlank()) {
+                return ToolExecutionResult(
+                    response = buildJsonObject {
+                        put("ok", false)
+                        put("message", "Kimi arayacağımı belirtmedin.")
+                    }
+                )
+            }
+            if (value.any { it.isDigit() } && value.filter { it.isDigit() }.length >= 7) {
+                val (direct, opened) = SalihaDeviceActions.placePhoneCallOrDial(context, value)
+                return ToolExecutionResult(
+                    response = buildJsonObject {
+                        put("ok", opened)
+                        put("directCall", direct)
+                        put("message", when {
+                            direct -> "$value doğrudan aranıyor."
+                            opened -> "Arama ekranında $value hazırlandı. Doğrudan aramak için Asistan Merkezi'nden Telefon iznini açabilirsin."
+                            else -> "Arama başlatılamadı."
+                        })
+                    },
+                    userBannerMessage = if (opened) (if (direct) "Aranıyor: $value" else "Arama hazır: $value") else null
+                )
+            }
+            if (!SalihaDeviceActions.hasContactsPermission(context)) {
+                return ToolExecutionResult(
+                    response = buildJsonObject {
+                        put("ok", false)
+                        put("needsPermission", "READ_CONTACTS")
+                        put("message", "Rehberden kişi arayabilmem için Asistan Merkezi → Araçlar & Tema bölümünden 'Rehber & Arama İzni' vermen gerekiyor.")
+                    },
+                    userBannerMessage = "Rehber izni gerekli (Asistan Merkezi)"
+                )
+            }
+            val matches = SalihaDeviceActions.findContactMatches(context, value)
+            if (matches.isEmpty()) {
+                return ToolExecutionResult(
+                    response = buildJsonObject {
+                        put("ok", false)
+                        put("message", "Rehberde '$value' ile eşleşen kişi bulunamadı.")
+                    }
+                )
+            }
+            if (matches.size > 1) {
+                val listText = matches.joinToString(", ") { "${it.name} (${it.phoneNumber})" }
+                return ToolExecutionResult(
+                    response = buildJsonObject {
+                        put("ok", false)
+                        put("multipleMatches", true)
+                        put("message", "Birden fazla kişi bulundu: $listText. Hangisini arayayım?")
+                    }
+                )
+            }
+            val target = matches.first()
+            val (direct, opened) = SalihaDeviceActions.placePhoneCallOrDial(context, target.phoneNumber)
+            return ToolExecutionResult(
+                response = buildJsonObject {
+                    put("ok", opened)
+                    put("directCall", direct)
+                    put("contactName", target.name)
+                    put("phoneNumber", target.phoneNumber)
+                    put("message", when {
+                        direct -> "${target.name} (${target.phoneNumber}) doğrudan aranıyor."
+                        opened -> "${target.name} (${target.phoneNumber}) arama ekranında açıldı. Doğrudan aramak için Asistan Merkezi'nden Arama iznini açabilirsin."
+                        else -> "${target.name} aranamadı."
+                    })
+                },
+                userBannerMessage = if (opened) (if (direct) "Aranıyor: ${target.name}" else "Arama hazır: ${target.name}") else null
+            )
+        }
+
+        if (action == "dial_phone") {
+            val (direct, opened) = SalihaDeviceActions.placePhoneCallOrDial(context, value)
+            return ToolExecutionResult(
+                response = buildJsonObject {
+                    put("ok", opened)
+                    put("directCall", direct)
+                    put("message", when {
+                        direct -> "$value doğrudan aranıyor."
+                        opened -> "Arama ekranında $value hazırlandı."
+                        else -> "Arama başlatılamadı."
+                    })
+                },
+                userBannerMessage = if (opened) (if (direct) "Aranıyor: $value" else "Arama hazır: $value") else null
+            )
+        }
+
         val ok = when (action) {
             "alarm" -> SalihaDeviceActions.setAlarm(context, hour, minute, extra.ifBlank { value })
             "timer" -> SalihaDeviceActions.setTimer(context, seconds, extra.ifBlank { value })
             "flashlight_on" -> SalihaDeviceActions.setTorch(context, true)
             "flashlight_off" -> SalihaDeviceActions.setTorch(context, false)
-            "dial_phone" -> SalihaDeviceActions.openDialer(context, value)
             "whatsapp_draft" -> SalihaDeviceActions.openWhatsAppDraft(context, value, extra.ifBlank { value })
             "open_maps" -> SalihaDeviceActions.openMapsSearch(context, value, navigate = true)
             "find_pharmacy" -> SalihaDeviceActions.openMapsSearch(context, "nöbetçi eczane ${value}".trim())
