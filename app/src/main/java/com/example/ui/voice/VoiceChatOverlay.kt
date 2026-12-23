@@ -2,6 +2,13 @@ package com.example.ui.voice
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,10 +16,12 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,9 +50,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -57,10 +68,10 @@ import com.example.R
 import com.example.domain.model.ThemeMode
 import com.example.ui.theme.ChatShapes
 import com.example.ui.theme.DarkBackground
-import com.example.ui.theme.LumenBlue
-import com.example.ui.theme.LumenPink
 import com.example.ui.theme.LumenTheme
-import com.example.ui.theme.LumenViolet
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Gemini Live (Kore kadın sesi) tam ekran gerçek zamanlı sesli sohbet arayüzü.
@@ -82,11 +93,100 @@ fun VoiceChatOverlay(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val infinite = rememberInfiniteTransition(label = "overlay_ambient")
+    val ambientShift by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "overlay_ambient_shift"
+    )
+    val pulseDot by infinite.animateFloat(
+        initialValue = 0.40f,
+        targetValue = 0.88f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "overlay_status_dot"
+    )
+
+    val isAlertState = isMuted || phase == VoicePhase.MUTED ||
+        phase == VoicePhase.ERROR || phase == VoicePhase.PERMISSION_DENIED
+
+    val colorSpec = tween<Color>(durationMillis = 650, easing = FastOutSlowInEasing)
+    val accentColor by animateColorAsState(
+        targetValue = when {
+            isAlertState -> Color(0xFFFB7185)          // Canlı gül-kırmızı
+            phase == VoicePhase.SPEAKING -> Color(0xFFF472B6)
+            phase == VoicePhase.LISTENING -> Color(0xFF22D3EE)
+            phase == VoicePhase.CONNECTING -> Color(0xFF38BDF8)
+            else -> Color(0xFF60A5FA)
+        },
+        animationSpec = colorSpec,
+        label = "overlay_accent"
+    )
+
+    val secondaryAccent by animateColorAsState(
+        targetValue = when {
+            isAlertState -> Color(0xFFE11D48)          // Zengin kızıl
+            phase == VoicePhase.SPEAKING -> Color(0xFF8B5CF6)
+            phase == VoicePhase.LISTENING -> Color(0xFF6366F1)
+            phase == VoicePhase.CONNECTING -> Color(0xFF7C3AED)
+            else -> Color(0xFF4F46E5)
+        },
+        animationSpec = colorSpec,
+        label = "overlay_secondary_accent"
+    )
+
+    val tertiaryAccent by animateColorAsState(
+        targetValue = when {
+            isAlertState -> Color(0xFF9F1239)          // Derin yakut
+            phase == VoicePhase.SPEAKING -> Color(0xFF06B6D4)
+            phase == VoicePhase.LISTENING -> Color(0xFF3B82F6)
+            phase == VoicePhase.CONNECTING -> Color(0xFFEC4899)
+            else -> Color(0xFF312E81)
+        },
+        animationSpec = colorSpec,
+        label = "overlay_tertiary_accent"
+    )
+
+    val bgTop by animateColorAsState(
+        targetValue = when {
+            isAlertState -> Color(0xFF2B0D18)
+            phase == VoicePhase.SPEAKING -> Color(0xFF1A0F3B)
+            else -> Color(0xFF0D1738)
+        },
+        animationSpec = colorSpec,
+        label = "overlay_bg_top"
+    )
+    val bgMid by animateColorAsState(
+        targetValue = when {
+            isAlertState -> Color(0xFF3D1120)
+            phase == VoicePhase.SPEAKING -> Color(0xFF24134A)
+            else -> Color(0xFF161C48)
+        },
+        animationSpec = colorSpec,
+        label = "overlay_bg_mid"
+    )
+    val bgBottom by animateColorAsState(
+        targetValue = when {
+            isAlertState -> Color(0xFF1D0810)
+            phase == VoicePhase.SPEAKING -> Color(0xFF0F1B3D)
+            else -> Color(0xFF1A123B)
+        },
+        animationSpec = colorSpec,
+        label = "overlay_bg_bottom"
+    )
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(260)) + slideInVertically(tween(300)) { it / 6 },
-        exit = fadeOut(tween(220)) + slideOutVertically(tween(240)) { it / 6 },
+        enter = fadeIn(tween(380, easing = FastOutSlowInEasing)) +
+            slideInVertically(tween(420, easing = FastOutSlowInEasing)) { it / 10 },
+        exit = fadeOut(tween(300, easing = FastOutSlowInEasing)) +
+            slideOutVertically(tween(320, easing = FastOutSlowInEasing)) { it / 10 },
         modifier = modifier.fillMaxSize()
     ) {
         Box(
@@ -94,163 +194,246 @@ fun VoiceChatOverlay(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            DarkBackground.copy(alpha = 0.96f),
-                            Color(0xFF0F1222).copy(alpha = 0.98f),
-                            DarkBackground
-                        )
+                        colors = listOf(bgTop, bgMid, bgBottom)
                     )
                 )
-                .statusBarsPadding()
-                .navigationBarsPadding()
                 .testTag("voice_chat_overlay")
         ) {
+            // Canlı, derin ve ipeksi akan aurora renk bulutları
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val driftX = cos(ambientShift) * w * 0.12f
+                val driftY = sin(ambientShift) * h * 0.055f
+                val levelBoost = when {
+                    isAlertState -> 0.05f
+                    phase == VoicePhase.SPEAKING || phase == VoicePhase.LISTENING ->
+                        audioLevel.coerceIn(0f, 1f) * 0.11f
+                    else -> 0f
+                }
+
+                // Ana merkez aurora ışığı
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            secondaryAccent.copy(alpha = 0.34f + levelBoost),
+                            accentColor.copy(alpha = 0.16f + levelBoost * 0.5f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.50f + driftX * 0.35f, h * 0.42f + driftY),
+                        radius = minOf(w, h) * 0.85f
+                    ),
+                    radius = minOf(w, h) * 0.85f,
+                    center = Offset(w * 0.50f + driftX * 0.35f, h * 0.42f + driftY)
+                )
+
+                // Sol-üst canlı renk bulutu
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            tertiaryAccent.copy(alpha = 0.28f + levelBoost * 0.45f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.18f - driftX * 0.65f, h * 0.18f - driftY * 0.5f),
+                        radius = w * 0.72f
+                    ),
+                    radius = w * 0.72f,
+                    center = Offset(w * 0.18f - driftX * 0.65f, h * 0.18f - driftY * 0.5f)
+                )
+
+                // Sağ-orta tamamlayıcı pembe/turkuaz bulut
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.24f + levelBoost * 0.5f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.88f + driftX * 0.5f, h * 0.50f - driftY * 0.7f),
+                        radius = w * 0.66f
+                    ),
+                    radius = w * 0.66f,
+                    center = Offset(w * 0.88f + driftX * 0.5f, h * 0.50f - driftY * 0.7f)
+                )
+
+                // Alt canlı ufuk ışıması
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            secondaryAccent.copy(alpha = 0.26f + levelBoost * 0.5f),
+                            tertiaryAccent.copy(alpha = 0.14f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.52f - driftX * 0.4f, h * 0.96f),
+                        radius = w * 0.80f
+                    ),
+                    radius = w * 0.80f,
+                    center = Offset(w * 0.52f - driftX * 0.4f, h * 0.96f)
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Surface(
                     shape = ChatShapes.Pill,
-                    color = Color.White.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                    color = Color.White.copy(alpha = 0.06f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f))
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(accentColor.copy(alpha = pulseDot))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Icon(
                             imageVector = Icons.Rounded.GraphicEq,
                             contentDescription = null,
-                            tint = LumenBlue,
+                            tint = accentColor.copy(alpha = 0.9f),
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(id = R.string.voice_live_title),
                             style = MaterialTheme.typography.titleSmall,
-                            color = Color.White
+                            color = Color(0xFFEAF0F8)
                         )
                     }
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                BoxWithConstraints(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .widthIn(max = 460.dp)
                 ) {
-                    VoiceOrbView(
-                        phase = phase,
-                        audioLevel = audioLevel,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(
-                                enabled = phase == VoicePhase.SPEAKING || phase == VoicePhase.ERROR
-                            ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (phase == VoicePhase.ERROR) onRetryConnect() else onInterruptClick()
-                            }
-                    )
+                    val dynamicOrbSize = minOf(maxWidth * 0.90f, 336.dp)
+                        .coerceAtLeast(220.dp)
 
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    val phaseLabel = stringResource(
-                        id = when (phase) {
-                            VoicePhase.CONNECTING -> R.string.voice_phase_connecting
-                            VoicePhase.LISTENING -> R.string.voice_phase_listening
-                            VoicePhase.SPEAKING -> R.string.voice_phase_speaking
-                            VoicePhase.MUTED -> R.string.voice_phase_muted
-                            VoicePhase.IDLE -> R.string.voice_phase_idle
-                            VoicePhase.PERMISSION_DENIED -> R.string.voice_phase_permission_title
-                            VoicePhase.ERROR -> R.string.voice_phase_error
-                        }
-                    )
-
-                    AnimatedContent(
-                        targetState = phaseLabel,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "voice_phase_label"
-                    ) { text ->
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                brush = when (phase) {
-                                    VoicePhase.LISTENING, VoicePhase.SPEAKING, VoicePhase.CONNECTING ->
-                                        Brush.horizontalGradient(listOf(LumenBlue, LumenViolet, LumenPink))
-                                    VoicePhase.ERROR ->
-                                        Brush.horizontalGradient(listOf(Color(0xFFFCA5A5), Color(0xFFEF4444)))
-                                    else ->
-                                        Brush.horizontalGradient(listOf(Color.White, Color(0xFFCBD5E1)))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        VoiceOrbView(
+                            phase = phase,
+                            audioLevel = audioLevel,
+                            isMuted = isMuted,
+                            orbSize = dynamicOrbSize,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(
+                                    enabled = phase == VoicePhase.SPEAKING || phase == VoicePhase.ERROR
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (phase == VoicePhase.ERROR) onRetryConnect() else onInterruptClick()
                                 }
-                            ),
-                            textAlign = TextAlign.Center
                         )
-                    }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
 
-                    when (phase) {
-                        VoicePhase.PERMISSION_DENIED -> {
+                        val phaseLabel = stringResource(
+                            id = when (phase) {
+                                VoicePhase.CONNECTING -> R.string.voice_phase_connecting
+                                VoicePhase.LISTENING -> R.string.voice_phase_listening
+                                VoicePhase.SPEAKING -> R.string.voice_phase_speaking
+                                VoicePhase.MUTED -> R.string.voice_phase_muted
+                                VoicePhase.IDLE -> R.string.voice_phase_idle
+                                VoicePhase.PERMISSION_DENIED -> R.string.voice_phase_permission_title
+                                VoicePhase.ERROR -> R.string.voice_phase_error
+                            }
+                        )
+
+                        AnimatedContent(
+                            targetState = phaseLabel,
+                            transitionSpec = {
+                                fadeIn(tween(420, easing = FastOutSlowInEasing)) togetherWith
+                                    fadeOut(tween(320, easing = FastOutSlowInEasing))
+                            },
+                            label = "voice_phase_label"
+                        ) { text ->
                             Text(
-                                text = stringResource(id = R.string.voice_phase_permission_desc),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFB3BCD0),
+                                text = text,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(accentColor, secondaryAccent, accentColor)
+                                    )
+                                ),
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = onRequestPermission,
-                                modifier = Modifier.testTag("voice_grant_permission_button")
-                            ) {
-                                Text(text = stringResource(id = R.string.voice_grant_permission))
-                            }
                         }
 
-                        VoicePhase.ERROR -> {
-                            Text(
-                                text = errorMessage ?: stringResource(id = R.string.error_unknown),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFFECACA),
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = onRetryConnect,
-                                modifier = Modifier.testTag("voice_retry_button")
-                            ) {
-                                Text(text = stringResource(id = R.string.action_retry))
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        else -> {
-                            val displayCaption = when {
-                                phase == VoicePhase.SPEAKING && captionText.isNotBlank() -> captionText
-                                liveTranscript.isNotBlank() -> liveTranscript
-                                captionText.isNotBlank() -> captionText
-                                else -> stringResource(id = R.string.voice_hint_speak)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(108.dp)
-                                    .verticalScroll(rememberScrollState()),
-                                contentAlignment = Alignment.TopCenter
-                            ) {
+                        when (phase) {
+                            VoicePhase.PERMISSION_DENIED -> {
                                 Text(
-                                    text = displayCaption,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (liveTranscript.isNotBlank() || captionText.isNotBlank()) {
-                                        Color(0xFFEAF0FC)
-                                    } else {
-                                        Color(0xFF8E9AB4)
-                                    },
+                                    text = stringResource(id = R.string.voice_phase_permission_desc),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFB8C2D6),
                                     textAlign = TextAlign.Center
                                 )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Button(
+                                    onClick = onRequestPermission,
+                                    modifier = Modifier.testTag("voice_grant_permission_button")
+                                ) {
+                                    Text(text = stringResource(id = R.string.voice_grant_permission))
+                                }
+                            }
+
+                            VoicePhase.ERROR -> {
+                                Text(
+                                    text = errorMessage ?: stringResource(id = R.string.error_unknown),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFF3C8CC),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Button(
+                                    onClick = onRetryConnect,
+                                    modifier = Modifier.testTag("voice_retry_button")
+                                ) {
+                                    Text(text = stringResource(id = R.string.action_retry))
+                                }
+                            }
+
+                            else -> {
+                                val displayCaption = when {
+                                    phase == VoicePhase.SPEAKING && captionText.isNotBlank() -> captionText
+                                    liveTranscript.isNotBlank() -> liveTranscript
+                                    captionText.isNotBlank() -> captionText
+                                    else -> stringResource(id = R.string.voice_hint_speak)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(104.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    Text(
+                                        text = displayCaption,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = if (liveTranscript.isNotBlank() || captionText.isNotBlank()) {
+                                            Color(0xFFE6ECF7)
+                                        } else {
+                                            Color(0xFF93A0B8)
+                                        },
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         }
                     }
@@ -263,7 +446,11 @@ fun VoiceChatOverlay(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (isMuted) Color.White else Color.White.copy(alpha = 0.12f),
+                        color = if (isMuted) Color(0xFFEAF0F8) else Color.White.copy(alpha = 0.08f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isMuted) Color.White.copy(alpha = 0.5f) else accentColor.copy(alpha = 0.22f)
+                        ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .size(60.dp)
@@ -280,7 +467,7 @@ fun VoiceChatOverlay(
                                 contentDescription = stringResource(
                                     id = if (isMuted) R.string.voice_unmute else R.string.voice_mute
                                 ),
-                                tint = if (isMuted) DarkBackground else Color.White,
+                                tint = if (isMuted) DarkBackground else Color(0xFFEAF0F8),
                                 modifier = Modifier.size(26.dp)
                             )
                         }
@@ -289,7 +476,8 @@ fun VoiceChatOverlay(
                     if (phase == VoicePhase.SPEAKING) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.16f),
+                            color = accentColor.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .size(60.dp)
@@ -304,7 +492,7 @@ fun VoiceChatOverlay(
                                 Icon(
                                     imageVector = Icons.Rounded.Pause,
                                     contentDescription = stringResource(id = R.string.voice_interrupt),
-                                    tint = Color.White,
+                                    tint = Color(0xFFEAF0F8),
                                     modifier = Modifier.size(26.dp)
                                 )
                             }
@@ -313,7 +501,8 @@ fun VoiceChatOverlay(
 
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.error,
+                        color = Color(0xFFBE5A66).copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .size(60.dp)
@@ -345,11 +534,11 @@ private fun VoiceChatOverlayPreview() {
     LumenTheme(themeMode = ThemeMode.DARK) {
         VoiceChatOverlay(
             visible = true,
-            phase = VoicePhase.LISTENING,
+            phase = VoicePhase.SPEAKING,
             audioLevel = 0.65f,
             isMuted = false,
             liveTranscript = "Merhaba Saliha, nasılsın?",
-            captionText = "",
+            captionText = "İyiyim, seni dinliyorum!",
             errorMessage = null,
             onToggleMute = {},
             onInterruptClick = {},

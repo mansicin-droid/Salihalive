@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +77,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -184,6 +186,9 @@ fun ChatScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showServerSheet by remember { mutableStateOf(false) }
 
+    val isPreview = LocalInspectionMode.current
+    var hasAutoOpenedVoice by rememberSaveable { mutableStateOf(false) }
+
     // Saliha Live (Gemini Live kadın sesi: "Kore" — anahtarsız Firebase AI Logic) durumu
     var isVoiceOpen by remember { mutableStateOf(false) }
     var voicePhase by remember { mutableStateOf(VoicePhase.IDLE) }
@@ -277,13 +282,22 @@ fun ChatScreen(
             isVoiceOpen = true
             startVoiceSession()
         } else {
+            isVoiceOpen = true
+            voicePhase = VoicePhase.PERMISSION_DENIED
             runCatching {
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }.onFailure { err ->
-                isVoiceOpen = true
                 voiceErrorMessage = err.localizedMessage
                 voicePhase = VoicePhase.ERROR
             }
+        }
+    }
+
+    // Uygulama açıldığında doğrudan Saliha Live ekranıyla başla (önizlemeler hariç)
+    LaunchedEffect(isPreview) {
+        if (!isPreview && !hasAutoOpenedVoice) {
+            hasAutoOpenedVoice = true
+            openVoiceMode()
         }
     }
 

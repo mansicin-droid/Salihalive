@@ -85,6 +85,7 @@
     <string name="voice_unmute">Unmute microphone</string>
     <string name="voice_interrupt">Interrupt</string>
     <string name="voice_close">Close voice chat</string>
+    <string name="voice_avatar_content_description">Saliha cyber 3D voice assistant avatar</string>
     <string name="voice_code_spoken_placeholder">Code block is shown on screen.</string>
     <string name="voice_error_generic">Voice connection dropped, please retry.</string>
 

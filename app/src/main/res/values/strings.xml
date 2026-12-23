@@ -85,6 +85,7 @@
     <string name="voice_unmute">Mikrofonu aç</string>
     <string name="voice_interrupt">Sözü kes</string>
     <string name="voice_close">Sesli sohbeti kapat</string>
+    <string name="voice_avatar_content_description">Saliha siber 3B sesli asistan avatarı</string>
     <string name="voice_code_spoken_placeholder">Kod bloğu ekranda gösteriliyor.</string>
     <string name="voice_error_generic">Ses bağlantısı kesildi, tekrar deneyin.</string>
 
