@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.assistant.DeviceStatusState
+import com.example.domain.model.AssistantCharacter
 import com.example.domain.model.SalihaAuraTheme
 import com.example.domain.model.ThemeMode
 import com.example.ui.components.DeviceStatusBanners
@@ -100,7 +102,9 @@ fun VoiceChatOverlay(
     activeReminderCount: Int = 0,
     actionBannerText: String? = null,
     auraTheme: SalihaAuraTheme = SalihaAuraTheme.AURORA,
+    character: AssistantCharacter = AssistantCharacter.SALIHA,
     deviceStatus: DeviceStatusState = DeviceStatusState(),
+    onSwitchCharacterClick: () -> Unit = {},
     onOpenHubClick: () -> Unit = {},
     onOpenRemindersClick: () -> Unit = {},
     onMinimizeClick: () -> Unit = {},
@@ -144,7 +148,7 @@ fun VoiceChatOverlay(
     val accentColor by animateColorAsState(
         targetValue = when {
             isAlertState -> Color(0xFFFB7185)          // Canlı gül-kırmızı
-            phase == VoicePhase.SPEAKING -> Color(0xFFF472B6)
+            phase == VoicePhase.SPEAKING -> if (character == AssistantCharacter.YUSUF) Color(0xFFFB923C) else Color(0xFFF472B6)
             phase == VoicePhase.LISTENING -> Color(0xFF22D3EE)
             phase == VoicePhase.CONNECTING -> Color(0xFF38BDF8)
             else -> Color(0xFF60A5FA)
@@ -312,11 +316,19 @@ fun VoiceChatOverlay(
                     Surface(
                         shape = ChatShapes.Pill,
                         color = Color.White.copy(alpha = 0.06f),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f))
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(ChatShapes.Pill)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwitchCharacterClick()
+                            }
+                            .testTag("voice_switch_character_button")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -331,11 +343,18 @@ fun VoiceChatOverlay(
                                 tint = accentColor.copy(alpha = 0.9f),
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = stringResource(id = R.string.voice_live_title),
+                                text = character.liveTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = Color(0xFFEAF0F8)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.SwapHoriz,
+                                contentDescription = stringResource(id = R.string.picker_switch_character),
+                                tint = accentColor.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -499,6 +518,7 @@ fun VoiceChatOverlay(
                             audioLevel = audioLevel,
                             isMuted = isMuted,
                             auraTheme = auraTheme,
+                            character = character,
                             orbSize = dynamicOrbSize,
                             modifier = Modifier
                                 .clip(CircleShape)

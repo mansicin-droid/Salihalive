@@ -10,6 +10,7 @@ import com.example.core.reminders.ReminderNotificationHelper
 import com.example.core.reminders.ReminderScheduler
 import com.example.data.local.preferences.SettingsDataStore
 import com.example.data.remote.sse.StreamEvent
+import com.example.domain.model.AssistantCharacter
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.Conversation
 import com.example.domain.model.MessageRole
@@ -106,6 +107,12 @@ class ChatViewModel @Inject constructor(
 
     fun dismissLowBatteryAlert() {
         deviceStatusMonitor.dismissLowBatteryAlert()
+    }
+
+    fun selectCharacter(character: AssistantCharacter) {
+        viewModelScope.launch {
+            settingsDataStore.saveActiveCharacter(character)
+        }
     }
 
     fun saveServerConfig(config: ServerConfig) {
@@ -344,7 +351,10 @@ class ChatViewModel @Inject constructor(
         persistCurrentConversation()
 
         val effectiveConfig = state.serverConfig.copy(
-            systemPrompt = ensureSalihaPersona(state.serverConfig.systemPrompt)
+            systemPrompt = ensureCharacterPersona(
+                basePrompt = state.serverConfig.systemPrompt,
+                character = state.assistantPreferences.activeCharacter
+            )
         )
         startRealStream(
             messageId = aiPlaceholderId,
@@ -406,7 +416,10 @@ class ChatViewModel @Inject constructor(
         }
 
         val effectiveConfig = state.serverConfig.copy(
-            systemPrompt = ensureSalihaPersona(state.serverConfig.systemPrompt)
+            systemPrompt = ensureCharacterPersona(
+                basePrompt = state.serverConfig.systemPrompt,
+                character = state.assistantPreferences.activeCharacter
+            )
         )
         startRealStream(
             messageId = assistantMessage.id,
@@ -533,8 +546,14 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun ensureSalihaPersona(basePrompt: String): String {
-        val persona = ServerConfig.DEFAULT_SYSTEM_PROMPT
+    private fun ensureCharacterPersona(
+        basePrompt: String,
+        character: AssistantCharacter
+    ): String {
+        val persona = ServerConfig.defaultPromptFor(character)
+        if (character == AssistantCharacter.YUSUF) {
+            return persona
+        }
         val trimmed = basePrompt.trim()
         if (trimmed.isEmpty()) return persona
         if (trimmed.contains("Saliha", ignoreCase = true) && trimmed.contains("Uğur", ignoreCase = true)) {

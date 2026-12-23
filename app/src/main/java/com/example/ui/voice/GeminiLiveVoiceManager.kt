@@ -15,6 +15,7 @@ import com.example.core.assistant.SalihaAssistantTools
 import com.example.core.assistant.SalihaToolExecutor
 import com.example.core.firebase.ensureFirebaseInitialized
 import com.example.core.firebase.buildAppCheckErrorHint
+import com.example.domain.model.AssistantCharacter
 import com.example.domain.model.ServerConfig
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -48,20 +49,20 @@ import kotlin.math.sqrt
 
 private const val TAG = "GeminiLiveVoice"
 private const val LIVE_MODEL_NAME = "gemini-4-live"
-private const val VOICE_FEMALE_KORE = "Kore"
 private const val INPUT_SAMPLE_RATE = 16_000
 private const val OUTPUT_SAMPLE_RATE = 24_000
 private const val CHUNK_BYTES = 1_280 // ~40 ms @ 16 kHz, 16-bit mono PCM
 
 /**
  * Firebase AI Logic (anahtarsız, App Check korumalı) üzerinden gerçek zamanlı Gemini Live
- * sesli sohbet yöneticisi. Gemini'nin kendi kadın sesi ("Kore") ile konuşur;
+ * sesli sohbet yöneticisi. Seçilen karaktere göre Saliha ("Kore") veya Yusuf ("Puck") sesiyle konuşur;
  * SpeechRecognizer veya TextToSpeech kullanmaz ve açılışta bip sesi çıkarmaz.
  */
 @OptIn(PublicPreviewAPI::class)
 class GeminiLiveVoiceManager(
     context: Context,
     private val toolExecutor: SalihaToolExecutor? = null,
+    initialCharacter: AssistantCharacter = AssistantCharacter.SALIHA,
     private val onPhaseChanged: (VoicePhase) -> Unit,
     private val onAudioLevelChanged: (Float) -> Unit,
     private val onUserTranscript: (String) -> Unit,
@@ -69,6 +70,12 @@ class GeminiLiveVoiceManager(
     private val onAssistantAction: (String) -> Unit = {},
     private val onError: (String) -> Unit
 ) {
+    @Volatile
+    private var activeCharacter: AssistantCharacter = initialCharacter
+
+    fun setCharacter(character: AssistantCharacter) {
+        activeCharacter = character
+    }
     private val appContext = context.applicationContext ?: context
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
 
@@ -93,6 +100,7 @@ class GeminiLiveVoiceManager(
     private var previousSpeakerphone: Boolean? = null
 
     private fun createLiveModel(
+        character: AssistantCharacter,
         modelName: String,
         includeTranscriptions: Boolean,
         includeSpeechConfig: Boolean,
@@ -102,7 +110,7 @@ class GeminiLiveVoiceManager(
         generationConfig = liveGenerationConfig {
             responseModality = ResponseModality.AUDIO
             if (includeSpeechConfig) {
-                speechConfig = SpeechConfig(voice = Voice(VOICE_FEMALE_KORE))
+                speechConfig = SpeechConfig(voice = Voice(character.voiceName))
             }
             if (includeTranscriptions) {
                 inputAudioTranscription = AudioTranscriptionConfig()
@@ -113,7 +121,7 @@ class GeminiLiveVoiceManager(
         systemInstruction = content {
             text(
                 SalihaAssistantTools.buildDynamicPersonaPrompt(
-                    basePrompt = ServerConfig.LIVE_VOICE_SYSTEM_PROMPT,
+                    basePrompt = ServerConfig.livePromptFor(character),
                     isLiveVoice = true
                 )
             )
@@ -129,21 +137,24 @@ class GeminiLiveVoiceManager(
     )
 
     private suspend fun connectWithFallback(): LiveSession {
+        val charSnapshot = activeCharacter
+        val vName = charSnapshot.voiceName
         val attempts = buildList {
             if (toolExecutor != null) {
-                add(ConnectAttempt(LIVE_MODEL_NAME, true, true, true, "4-live+Kore+transcriptions+tools"))
+                add(ConnectAttempt(LIVE_MODEL_NAME, true, true, true, "4-live+$vName+transcriptions+tools"))
             }
-            add(ConnectAttempt(LIVE_MODEL_NAME, true, true, false, "4-live+Kore+transcriptions"))
-            add(ConnectAttempt(LIVE_MODEL_NAME, false, true, false, "4-live+Kore"))
-            add(ConnectAttempt("gemini-3.8-live", true, true, false, "3.8-live+Kore+transcriptions"))
+            add(ConnectAttempt(LIVE_MODEL_NAME, true, true, false, "4-live+$vName+transcriptions"))
+            add(ConnectAttempt(LIVE_MODEL_NAME, false, true, false, "4-live+$vName"))
+            add(ConnectAttempt("gemini-3.8-live", true, true, false, "3.8-live+$vName+transcriptions"))
             add(ConnectAttempt("gemini-3.8-live", false, false, false, "3.8-live minimal"))
         }
         var lastError: Exception? = null
         for (attempt in attempts) {
             if (!sessionRunning.get()) throw CancellationException("Session stopped")
             try {
-                Log.d(TAG, "Connecting to Gemini Live (${attempt.modelName}, ${attempt.label})…")
+                Log.d(TAG, "Connecting to Gemini Live (${charSnapshot.displayName}, ${attempt.modelName}, ${attempt.label})…")
                 return createLiveModel(
+                    character = charSnapshot,
                     modelName = attempt.modelName,
                     includeTranscriptions = attempt.withTranscriptions,
                     includeSpeechConfig = attempt.withSpeech,

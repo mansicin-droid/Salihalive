@@ -73,6 +73,7 @@ import com.example.core.assistant.DeviceStatusState
 import com.example.core.assistant.SalihaDeviceStatusMonitor
 import com.example.core.assistant.SalihaToolExecutor
 import com.example.data.local.preferences.SettingsDataStore
+import com.example.domain.model.AssistantCharacter
 import com.example.domain.model.SalihaAuraTheme
 import com.example.domain.model.ThemeMode
 import com.example.ui.theme.ChatShapes
@@ -129,17 +130,22 @@ class SalihaFloatingService : Service() {
     private val isMutedState = mutableStateOf(false)
     private val showControlsState = mutableStateOf(false)
     private val auraThemeState = mutableStateOf(SalihaAuraTheme.AURORA)
+    private val activeCharacterState = mutableStateOf(AssistantCharacter.SALIHA)
     private val showSubtitleBubbleState = mutableStateOf(true)
     private val captionTextState = mutableStateOf("")
     private val deviceStatusState = mutableStateOf(DeviceStatusState())
 
     override fun onCreate() {
         super.onCreate()
+        isServiceRunning = true
         deviceStatusMonitor.acquire()
         serviceScope.launch {
             settingsDataStore.assistantPreferencesFlow.collect { prefs ->
                 auraThemeState.value = prefs.auraTheme
+                activeCharacterState.value = prefs.activeCharacter
                 showSubtitleBubbleState.value = prefs.miniSubtitleBubble
+                voiceManager?.setCharacter(prefs.activeCharacter)
+                wakeWordListener?.setCharacter(prefs.activeCharacter)
             }
         }
         serviceScope.launch {
@@ -152,6 +158,12 @@ class SalihaFloatingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        intent?.getStringExtra(EXTRA_CHARACTER_ID)?.let { id ->
+            val chosen = AssistantCharacter.fromId(id)
+            activeCharacterState.value = chosen
+            voiceManager?.setCharacter(chosen)
+            wakeWordListener?.setCharacter(chosen)
+        }
         when (intent?.action) {
             ACTION_STOP -> {
                 stopSelf()
@@ -255,6 +267,7 @@ class SalihaFloatingService : Service() {
                     val isMuted by isMutedState
                     val showControls by showControlsState
                     val auraTheme by auraThemeState
+                    val activeCharacter by activeCharacterState
                     val showSubtitleBubble by showSubtitleBubbleState
                     val captionText by captionTextState
                     val deviceStatus by deviceStatusState
@@ -275,6 +288,7 @@ class SalihaFloatingService : Service() {
                         isMuted = isMuted,
                         showControls = showControls,
                         auraTheme = auraTheme,
+                        character = activeCharacter,
                         showSubtitleBubble = showSubtitleBubble,
                         captionText = effectiveCaption,
                         onDragBy = { dx, dy -> moveOverlayBy(dx, dy) },
@@ -324,6 +338,7 @@ class SalihaFloatingService : Service() {
         val manager = voiceManager ?: GeminiLiveVoiceManager(
             context = applicationContext,
             toolExecutor = toolExecutor,
+            initialCharacter = activeCharacterState.value,
             onPhaseChanged = { nextPhase ->
                 voicePhaseState.value = nextPhase
                 updateNotification()
@@ -333,7 +348,7 @@ class SalihaFloatingService : Service() {
             },
             onUserTranscript = { transcript ->
                 val lower = transcript.lowercase()
-                if ("uyku moduna" in lower || "uyu saliha" in lower || "beklemeye geç" in lower) {
+                if ("uyku moduna" in lower || "uyu saliha" in lower || "uyu yusuf" in lower || "beklemeye geç" in lower) {
                     putSalihaToSleep()
                 }
             },
@@ -349,6 +364,7 @@ class SalihaFloatingService : Service() {
             }
         ).also { voiceManager = it }
 
+        manager.setCharacter(activeCharacterState.value)
         manager.startSession()
     }
 
@@ -369,6 +385,7 @@ class SalihaFloatingService : Service() {
             }
         ).also { wakeWordListener = it }
 
+        listener.setCharacter(activeCharacterState.value)
         listener.start()
         updateNotification()
     }
@@ -424,10 +441,11 @@ class SalihaFloatingService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val name = activeCharacterState.value.displayName
         val statusText = when {
             isAwakeState.value && isMutedState.value -> "Mini mod aktif • Mikrofon kapalı"
-            isAwakeState.value -> "Saliha seni dinliyor"
-            else -> "Uyku modunda • \"Saliha\" dediğinde uyanır"
+            isAwakeState.value -> "$name seni dinliyor"
+            else -> "Uyku modunda • \"$name\" dediğinde uyanır"
         }
 
         val openPending = PendingIntent.getActivity(
@@ -459,7 +477,7 @@ class SalihaFloatingService : Service() {
 
         return NotificationCompat.Builder(this, FLOAT_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Saliha Mini Mod")
+            .setContentTitle("$name Mini Mod")
             .setContentText(statusText)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -474,6 +492,7 @@ class SalihaFloatingService : Service() {
     }
 
     override fun onDestroy() {
+        isServiceRunning = false
         deviceStatusMonitor.release()
         serviceScope.cancel()
         wakeWordListener?.stop()
@@ -499,11 +518,23 @@ class SalihaFloatingService : Service() {
         const val ACTION_SLEEP = "com.example.floating.ACTION_SLEEP"
         const val ACTION_STOP = "com.example.floating.ACTION_STOP"
         const val EXTRA_OPEN_VOICE_FULLSCREEN = "extra_open_voice_fullscreen"
+        const val EXTRA_CHARACTER_ID = "extra_character_id"
+
+        @Volatile
+        var isServiceRunning: Boolean = false
+            private set
 
         @SuppressLint("ObsoleteSdkInt")
-        fun start(context: Context, startAwake: Boolean = true) {
+        fun start(
+            context: Context,
+            startAwake: Boolean = true,
+            character: AssistantCharacter? = null
+        ) {
             val intent = Intent(context, SalihaFloatingService::class.java).apply {
                 action = if (startAwake) ACTION_START_ACTIVE else ACTION_START_SLEEPING
+                if (character != null) {
+                    putExtra(EXTRA_CHARACTER_ID, character.id)
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -513,6 +544,7 @@ class SalihaFloatingService : Service() {
         }
 
         fun stop(context: Context) {
+            isServiceRunning = false
             context.stopService(Intent(context, SalihaFloatingService::class.java))
         }
     }
@@ -527,6 +559,7 @@ private fun FloatingAvatarContent(
     isMuted: Boolean,
     showControls: Boolean,
     auraTheme: SalihaAuraTheme,
+    character: AssistantCharacter,
     showSubtitleBubble: Boolean,
     captionText: String,
     onDragBy: (Float, Float) -> Unit,
@@ -609,6 +642,7 @@ private fun FloatingAvatarContent(
                 isMuted = isMuted,
                 isFloatingMini = true,
                 auraTheme = auraTheme,
+                character = character,
                 orbSize = bubbleSize
             )
         }

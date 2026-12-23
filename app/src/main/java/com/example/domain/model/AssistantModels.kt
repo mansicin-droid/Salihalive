@@ -105,6 +105,38 @@ enum class SalihaAuraTheme(val labelTr: String) {
 }
 
 /**
+ * Uygulamanın sesli ve yazılı 3B asistan karakter seçimi.
+ */
+enum class AssistantCharacter(
+    val id: String,
+    val displayName: String,
+    val liveTitle: String,
+    val voiceName: String,
+    val subtitleTr: String
+) {
+    SALIHA(
+        id = "saliha",
+        displayName = "Saliha",
+        liveTitle = "Saliha Live",
+        voiceName = "Kore",
+        subtitleTr = "Sıcak & akıllı asistan"
+    ),
+    YUSUF(
+        id = "yusuf",
+        displayName = "Yusuf",
+        liveTitle = "Yusuf Live",
+        voiceName = "Puck",
+        subtitleTr = "Neşeli erkek çocuk asistan"
+    );
+
+    companion object {
+        fun fromId(id: String?): AssistantCharacter =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) }
+                ?: SALIHA
+    }
+}
+
+/**
  * Günlük tercih ve erişilebilirlik ayarları paketi.
  */
 data class AssistantPreferences(
@@ -113,5 +145,6 @@ data class AssistantPreferences(
     val readRemindersAloud: Boolean = false,
     val miniSubtitleBubble: Boolean = true,
     val dailyWaterTargetMl: Int = 2000,
-    val defaultCity: String = "İstanbul"
+    val defaultCity: String = "İstanbul",
+    val activeCharacter: AssistantCharacter = AssistantCharacter.SALIHA
 )

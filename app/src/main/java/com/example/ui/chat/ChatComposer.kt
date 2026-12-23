@@ -88,6 +88,7 @@ fun ChatComposer(
     onRemoveAttachment: () -> Unit,
     onMicClick: () -> Unit,
     onCancelEdit: () -> Unit,
+    placeholderText: String? = null,
     disclaimerText: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -216,7 +217,7 @@ fun ChatComposer(
                 ) {
                     if (inputText.isEmpty()) {
                         Text(
-                            text = stringResource(id = R.string.chat_input_placeholder),
+                            text = placeholderText ?: stringResource(id = R.string.chat_input_placeholder),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                         )

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.ApiFormat
+import com.example.domain.model.AssistantCharacter
 import com.example.domain.model.AssistantPreferences
 import com.example.domain.model.AuthType
 import com.example.domain.model.EmergencyProfile
@@ -120,7 +121,8 @@ class SettingsDataStore @Inject constructor(
             readRemindersAloud = prefs[KEY_READ_ALOUD] ?: false,
             miniSubtitleBubble = prefs[KEY_MINI_SUBTITLE] ?: true,
             dailyWaterTargetMl = (prefs[KEY_WATER_TARGET_ML] ?: 2000).coerceIn(500, 6000),
-            defaultCity = prefs[KEY_DEFAULT_CITY].orEmpty().ifBlank { "İstanbul" }
+            defaultCity = prefs[KEY_DEFAULT_CITY].orEmpty().ifBlank { "İstanbul" },
+            activeCharacter = AssistantCharacter.fromId(prefs[KEY_ACTIVE_CHARACTER])
         )
     }
 
@@ -144,6 +146,13 @@ class SettingsDataStore @Inject constructor(
             prefs[KEY_MINI_SUBTITLE] = updated.miniSubtitleBubble
             prefs[KEY_WATER_TARGET_ML] = updated.dailyWaterTargetMl.coerceIn(500, 6000)
             prefs[KEY_DEFAULT_CITY] = updated.defaultCity.trim().ifBlank { "İstanbul" }
+            prefs[KEY_ACTIVE_CHARACTER] = updated.activeCharacter.id
+        }
+    }
+
+    suspend fun saveActiveCharacter(character: AssistantCharacter) {
+        context.lumenDataStore.edit { prefs ->
+            prefs[KEY_ACTIVE_CHARACTER] = character.id
         }
     }
 
@@ -184,6 +193,7 @@ class SettingsDataStore @Inject constructor(
         private val KEY_MINI_SUBTITLE = booleanPreferencesKey("mini_subtitle_bubble")
         private val KEY_WATER_TARGET_ML = intPreferencesKey("water_target_ml")
         private val KEY_DEFAULT_CITY = stringPreferencesKey("default_city")
+        private val KEY_ACTIVE_CHARACTER = stringPreferencesKey("active_character")
         private val KEY_EM_NAME = stringPreferencesKey("em_name")
         private val KEY_EM_BLOOD = stringPreferencesKey("em_blood")
         private val KEY_EM_ALLERGIES = stringPreferencesKey("em_allergies")

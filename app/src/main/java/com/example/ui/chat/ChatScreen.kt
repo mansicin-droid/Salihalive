@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -101,6 +102,7 @@ import com.example.core.assistant.SalihaDeviceActions
 import com.example.core.assistant.SalihaToolExecutor
 import com.example.core.floating.SalihaFloatingService
 import com.example.core.floating.SalihaWakeWordListener
+import com.example.domain.model.AssistantCharacter
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageRole
 import com.example.domain.model.ReminderType
@@ -124,7 +126,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatRoute(
     isDarkTheme: Boolean,
+    autoOpenVoice: Boolean = true,
+    initialCharacter: AssistantCharacter? = null,
     onToggleTheme: () -> Unit,
+    onSwitchCharacter: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel(),
     modifier: Modifier = Modifier
@@ -134,7 +139,10 @@ fun ChatRoute(
     ChatScreen(
         uiState = uiState,
         isDarkTheme = isDarkTheme,
+        autoOpenVoice = autoOpenVoice,
+        initialCharacter = initialCharacter,
         onToggleTheme = onToggleTheme,
+        onSwitchCharacter = onSwitchCharacter,
         onOpenSettings = onOpenSettings,
         onInputChange = viewModel::onInputChange,
         onSendClick = { viewModel.onSendMessage() },
@@ -173,7 +181,10 @@ fun ChatRoute(
 fun ChatScreen(
     uiState: ChatUiState,
     isDarkTheme: Boolean,
+    autoOpenVoice: Boolean = true,
+    initialCharacter: AssistantCharacter? = null,
     onToggleTheme: () -> Unit,
+    onSwitchCharacter: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onInputChange: (String) -> Unit,
     onSendClick: () -> Unit,
@@ -275,11 +286,14 @@ fun ChatScreen(
         }
     }
 
+    val activeCharacter = initialCharacter ?: uiState.assistantPreferences.activeCharacter
+
     val voiceContext = remember(context) { context.applicationContext ?: context }
     val voiceManager = remember(voiceContext, toolExecutor) {
         GeminiLiveVoiceManager(
             context = voiceContext,
             toolExecutor = toolExecutor,
+            initialCharacter = activeCharacter,
             onPhaseChanged = { nextPhase ->
                 if (latestVoiceActive) {
                     voicePhase = nextPhase
@@ -334,13 +348,22 @@ fun ChatScreen(
         }
     }
 
+    LaunchedEffect(activeCharacter, voiceManager, inAppWakeWordListener) {
+        voiceManager.setCharacter(activeCharacter)
+        inAppWakeWordListener.setCharacter(activeCharacter)
+    }
+
     val startVoiceSession: () -> Unit = {
+        if (SalihaFloatingService.isServiceRunning) {
+            SalihaFloatingService.stop(voiceContext)
+        }
         inAppWakeWordListener.stop()
         voiceErrorMessage = null
         voiceLiveTranscript = ""
         voiceCaption = ""
         isVoiceMuted = false
         voicePhase = VoicePhase.CONNECTING
+        voiceManager.setCharacter(activeCharacter)
         voiceManager.startSession()
     }
 
@@ -365,7 +388,7 @@ fun ChatScreen(
         isInAppMiniAwake = false
         voiceManager.stopSession()
         requestNotificationPermissionIfNeeded()
-        SalihaFloatingService.start(voiceContext, startAwake = true)
+        SalihaFloatingService.start(voiceContext, startAwake = true, character = activeCharacter)
         (context as? Activity)?.moveTaskToBack(true)
     }
 
@@ -428,9 +451,9 @@ fun ChatScreen(
         }
     }
 
-    // Uygulama açıldığında doğrudan Saliha Live ekranıyla başla (önizlemeler hariç)
-    LaunchedEffect(isPreview) {
-        if (!isPreview && !hasAutoOpenedVoice) {
+    // Seçim ekranından karakter seçildiyse hemen o karakterin canlı sesli modunu aç
+    LaunchedEffect(isPreview, autoOpenVoice) {
+        if (!isPreview && autoOpenVoice && !hasAutoOpenedVoice) {
             hasAutoOpenedVoice = true
             openVoiceMode()
         }
@@ -594,6 +617,18 @@ fun ChatScreen(
                 },
                 actions = {
                     IconButton(
+                        onClick = {
+                            closeVoiceSession()
+                            onSwitchCharacter()
+                        },
+                        modifier = Modifier.testTag("chat_switch_character_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SwapHoriz,
+                            contentDescription = stringResource(id = R.string.picker_switch_character)
+                        )
+                    }
+                    IconButton(
                         onClick = onToggleTheme,
                         modifier = Modifier.testTag("chat_theme_toggle")
                     ) {
@@ -645,6 +680,7 @@ fun ChatScreen(
                         suggestions = SampleChatData.suggestions,
                         onSuggestionClick = onSuggestionClick,
                         onLoadDemoClick = onLoadDemoClick,
+                        character = activeCharacter,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 } else {
@@ -753,7 +789,18 @@ fun ChatScreen(
                     onRemoveAttachment = onRemoveImage,
                     onMicClick = openVoiceMode,
                     onCancelEdit = onCancelEdit,
-                    disclaimerText = if (uiState.isLiveServer) liveDisclaimerText else demoDisclaimerText
+                    placeholderText = if (activeCharacter == AssistantCharacter.YUSUF) {
+                        "Yusuf'a bir mesaj yaz…"
+                    } else {
+                        stringResource(id = R.string.chat_input_placeholder)
+                    },
+                    disclaimerText = if (activeCharacter == AssistantCharacter.YUSUF) {
+                        "Ben Yusuf — beni baban Uğur ve annen Fatma yaptı. Onlar sizi çok seviyor!"
+                    } else if (uiState.isLiveServer) {
+                        liveDisclaimerText
+                    } else {
+                        demoDisclaimerText
+                    }
                 )
             }
         }
@@ -788,7 +835,12 @@ fun ChatScreen(
         activeReminderCount = uiState.reminders.count { it.isActive },
         actionBannerText = voiceActionBanner,
         auraTheme = uiState.assistantPreferences.auraTheme,
+        character = activeCharacter,
         deviceStatus = uiState.deviceStatus,
+        onSwitchCharacterClick = {
+            closeVoiceSession()
+            onSwitchCharacter()
+        },
         onOpenHubClick = {
             showAssistantHub = true
         },
@@ -830,6 +882,7 @@ fun ChatScreen(
         audioLevel = voiceAudioLevel,
         isMuted = isVoiceMuted,
         auraTheme = uiState.assistantPreferences.auraTheme,
+        character = activeCharacter,
         showSubtitleBubble = uiState.assistantPreferences.miniSubtitleBubble,
         captionText = when {
             uiState.deviceStatus.showLowBatteryAlert && !uiState.deviceStatus.isCharging ->

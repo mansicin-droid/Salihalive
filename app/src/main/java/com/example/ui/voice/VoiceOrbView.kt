@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.model.AssistantCharacter
 import com.example.domain.model.SalihaAuraTheme
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -77,6 +78,7 @@ fun VoiceOrbView(
     isMuted: Boolean = false,
     isFloatingMini: Boolean = false,
     auraTheme: SalihaAuraTheme = SalihaAuraTheme.AURORA,
+    character: AssistantCharacter = AssistantCharacter.SALIHA,
     orbSize: Dp = 320.dp
 ) {
     val isAlertState = isMuted || phase == VoicePhase.MUTED ||
@@ -85,7 +87,11 @@ fun VoiceOrbView(
     val showAmbientEffects = phase != VoicePhase.IDLE || isAlertState
 
     val (base1, base2, base3) = when (auraTheme) {
-        SalihaAuraTheme.AURORA -> Triple(Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6))
+        SalihaAuraTheme.AURORA -> if (character == AssistantCharacter.YUSUF) {
+            Triple(Color(0xFF22D3EE), Color(0xFF38BDF8), Color(0xFFFB923C))
+        } else {
+            Triple(Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6))
+        }
         SalihaAuraTheme.NIGHT_CALM -> Triple(Color(0xFF60A5FA), Color(0xFF4F46E5), Color(0xFF2DD4BF))
         SalihaAuraTheme.WINTER -> Triple(Color(0xFF67E8F9), Color(0xFF93C5FD), Color(0xFFE0F2FE))
         SalihaAuraTheme.SUNSET -> Triple(Color(0xFFFB923C), Color(0xFFF472B6), Color(0xFFA78BFA))
@@ -487,10 +493,40 @@ fun VoiceOrbView(
                 .clip(CircleShape)
                 .background(if (isFloatingMini) Color.Transparent else AvatarEdgeTwilight)
         ) {
+            val idleRes = if (character == AssistantCharacter.YUSUF) {
+                R.drawable.img_yusuf_cyber_idle_1798063531511
+            } else {
+                R.drawable.saliha_cyber_avatar_1797984350960
+            }
+            val talkORes = if (character == AssistantCharacter.YUSUF) {
+                R.drawable.img_yusuf_cyber_talk_o_1798063548225
+            } else {
+                R.drawable.saliha_cyber_talk_o_1797985397420
+            }
+            val talkARes = if (character == AssistantCharacter.YUSUF) {
+                R.drawable.img_yusuf_cyber_speaking_1798063549368
+            } else {
+                R.drawable.saliha_cyber_speaking_1797984942049
+            }
+            val blinkRes = if (character == AssistantCharacter.YUSUF) {
+                R.drawable.img_yusuf_cyber_blink_1798063548755
+            } else {
+                R.drawable.saliha_cyber_blink_1797985396950
+            }
+            val avatarDescRes = if (character == AssistantCharacter.YUSUF) {
+                R.string.yusuf_avatar_content_description
+            } else {
+                R.string.voice_avatar_content_description
+            }
+            val blinkStartFade = if (character == AssistantCharacter.YUSUF) 0.37f else 0.36f
+            val blinkFullTop = if (character == AssistantCharacter.YUSUF) 0.415f else 0.40f
+            val blinkFullBottom = if (character == AssistantCharacter.YUSUF) 0.50f else 0.51f
+            val blinkEndFade = if (character == AssistantCharacter.YUSUF) 0.535f else 0.545f
+
             // 1. Temel kare: Sakin yüz (kapalı ağız)
             Image(
-                painter = painterResource(id = R.drawable.saliha_cyber_avatar_1797984350960),
-                contentDescription = stringResource(id = R.string.voice_avatar_content_description),
+                painter = painterResource(id = idleRes),
+                contentDescription = stringResource(id = avatarDescRes),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -498,7 +534,7 @@ fun VoiceOrbView(
             // 2. Orta konuşma karesi: Yuvarlak "O / U" ağız
             if (talkOAlpha > 0.01f) {
                 Image(
-                    painter = painterResource(id = R.drawable.saliha_cyber_talk_o_1797985397420),
+                    painter = painterResource(id = talkORes),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -510,7 +546,7 @@ fun VoiceOrbView(
             // 3. Geniş konuşma karesi: Açık "A / E" ağız
             if (talkAAlpha > 0.01f) {
                 Image(
-                    painter = painterResource(id = R.drawable.saliha_cyber_speaking_1797984942049),
+                    painter = painterResource(id = talkARes),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -523,7 +559,7 @@ fun VoiceOrbView(
             val currentBlink = blinkAlpha.value
             if (currentBlink > 0.01f) {
                 Image(
-                    painter = painterResource(id = R.drawable.saliha_cyber_blink_1797985396950),
+                    painter = painterResource(id = blinkRes),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -538,10 +574,10 @@ fun VoiceOrbView(
                                 brush = Brush.verticalGradient(
                                     colorStops = arrayOf(
                                         0.00f to Color.Transparent,
-                                        0.36f to Color.Transparent,
-                                        0.40f to Color.Black,
-                                        0.51f to Color.Black,
-                                        0.545f to Color.Transparent,
+                                        blinkStartFade to Color.Transparent,
+                                        blinkFullTop to Color.Black,
+                                        blinkFullBottom to Color.Black,
+                                        blinkEndFade to Color.Transparent,
                                         1.00f to Color.Transparent
                                     )
                                 ),

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.model.AssistantCharacter
 import com.example.domain.model.SalihaAuraTheme
 import com.example.ui.theme.ChatShapes
 import kotlinx.coroutines.delay
@@ -68,6 +69,7 @@ fun InAppMiniAvatar(
     audioLevel: Float,
     isMuted: Boolean,
     auraTheme: SalihaAuraTheme = SalihaAuraTheme.AURORA,
+    character: AssistantCharacter = AssistantCharacter.SALIHA,
     showSubtitleBubble: Boolean = true,
     captionText: String = "",
     onWakeUp: () -> Unit,
@@ -151,6 +153,7 @@ fun InAppMiniAvatar(
                 isMuted = isMuted,
                 isFloatingMini = true,
                 auraTheme = auraTheme,
+                character = character,
                 orbSize = bubbleSize
             )
         }

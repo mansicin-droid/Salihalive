@@ -10,6 +10,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import com.example.domain.model.AssistantCharacter
 import java.util.Locale
 
 private const val TAG = "SalihaWakeWord"
@@ -30,7 +31,10 @@ class SalihaWakeWordListener(
     private var isStarting = false
     private var consecutiveErrors = 0
 
-    private val wakeTokens = listOf(
+    @Volatile
+    private var activeCharacter: AssistantCharacter = AssistantCharacter.SALIHA
+
+    private val salihaWakeTokens = listOf(
         "saliha",
         "salia",
         "saliya",
@@ -39,6 +43,18 @@ class SalihaWakeWordListener(
         "seliha",
         "salıha"
     )
+
+    private val yusufWakeTokens = listOf(
+        "yusuf",
+        "yusf",
+        "yüsuf",
+        "yusu",
+        "yusup"
+    )
+
+    fun setCharacter(character: AssistantCharacter) {
+        activeCharacter = character
+    }
 
     fun start() {
         mainHandler.post {
@@ -161,14 +177,15 @@ class SalihaWakeWordListener(
 
     private fun containsWakeWord(matches: List<String>): Boolean {
         val localeTr = Locale.forLanguageTag("tr-TR")
+        val tokens = if (activeCharacter == AssistantCharacter.YUSUF) yusufWakeTokens else salihaWakeTokens
         return matches.any { raw ->
             val normalized = raw.lowercase(localeTr).trim()
-            wakeTokens.any { token -> token in normalized }
+            tokens.any { token -> token in normalized }
         }
     }
 
     private fun triggerWake() {
-        Log.d(TAG, "Wake word 'Saliha' detected!")
+        Log.d(TAG, "Wake word '${activeCharacter.displayName}' detected!")
         isRunning = false
         isStarting = false
         mainHandler.removeCallbacksAndMessages(null)

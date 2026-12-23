@@ -204,4 +204,14 @@
     <string name="mini_mode_in_app">Uygulama İçi Mini Mod</string>
     <string name="mini_mode_sleep">Uykuya al</string>
     <string name="mini_mode_expand">Tam ekran aç</string>
+
+    <!-- Asistan Karakter Seçimi (Saliha / Yusuf) -->
+    <string name="picker_title">Kiminle konuşalım?</string>
+    <string name="picker_subtitle">Seçtiğin 3B asistan hemen canlı sesle açılır.</string>
+    <string name="picker_saliha_desc">Sıcak &amp; akıllı asistan</string>
+    <string name="picker_yusuf_desc">Neşeli çocuk asistan</string>
+    <string name="picker_open_text_chat">Yazılı sohbete geç</string>
+    <string name="picker_switch_character">Asistan değiştir</string>
+    <string name="yusuf_avatar_content_description">Yusuf siber 3B sesli asistan avatarı</string>
+    <string name="yusuf_live_title">Yusuf Live</string>
 </resources>

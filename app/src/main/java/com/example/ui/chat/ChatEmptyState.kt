@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.model.AssistantCharacter
 import com.example.domain.model.SuggestionIconType
 import com.example.domain.model.SuggestionPrompt
 import com.example.ui.components.LumenBrandEmblem
@@ -50,6 +51,7 @@ fun ChatEmptyState(
     suggestions: List<SuggestionPrompt>,
     onSuggestionClick: (String) -> Unit,
     onLoadDemoClick: () -> Unit,
+    character: AssistantCharacter = AssistantCharacter.SALIHA,
     modifier: Modifier = Modifier
 ) {
     val lumenColors = LumenTheme.colors
@@ -70,7 +72,11 @@ fun ChatEmptyState(
         )
         Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = stringResource(id = R.string.chat_empty_greeting),
+            text = if (character == AssistantCharacter.YUSUF) {
+                "Merhaba, ben Yusuf!"
+            } else {
+                stringResource(id = R.string.chat_empty_greeting)
+            },
             style = MaterialTheme.typography.headlineLarge.copy(
                 brush = lumenColors.accentBrush
             ),
@@ -78,7 +84,11 @@ fun ChatEmptyState(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = stringResource(id = R.string.chat_empty_subtitle),
+            text = if (character == AssistantCharacter.YUSUF) {
+                "Beni baban Uğur ve annen Fatma yaptı. Onlar sizi çok seviyor! Bugün ne yapalım?"
+            } else {
+                stringResource(id = R.string.chat_empty_subtitle)
+            },
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

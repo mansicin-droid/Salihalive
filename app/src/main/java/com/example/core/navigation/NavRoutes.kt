@@ -10,7 +10,14 @@ sealed interface NavRoute {
     data object Splash : NavRoute
 
     @Serializable
-    data class Chat(val conversationId: String? = null) : NavRoute
+    data object CharacterPicker : NavRoute
+
+    @Serializable
+    data class Chat(
+        val conversationId: String? = null,
+        val autoOpenVoice: Boolean = true,
+        val characterId: String? = null
+    ) : NavRoute
 
     @Serializable
     data object Settings : NavRoute
