@@ -61,6 +61,7 @@ jobs:
             STORE_PW="$RELEASE_STORE_PASSWORD"
             KEY_PW="${RELEASE_KEY_PASSWORD:-$RELEASE_STORE_PASSWORD}"
           else
+            echo "::warning::RELEASE_KEYSTORE_BASE64 not set! Generating a temporary keystore. Firebase App Check (403) will fail on the phone until you set RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, and RELEASE_KEY_PASSWORD."
             echo "No RELEASE_KEYSTORE_BASE64 secret set; generating temporary release keystore (alias: upload)..."
             STORE_PW="saliharelease"
             KEY_PW="saliharelease"

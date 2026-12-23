@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -62,9 +65,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -111,6 +116,7 @@ fun VoiceChatOverlay(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val clipboard = LocalClipboardManager.current
     val infinite = rememberInfiniteTransition(label = "overlay_ambient")
     val ambientShift by infinite.animateFloat(
         initialValue = 0f,
@@ -477,8 +483,11 @@ fun VoiceChatOverlay(
                         .fillMaxWidth()
                         .widthIn(max = 460.dp)
                 ) {
-                    val dynamicOrbSize = minOf(maxWidth * 0.90f, 336.dp)
-                        .coerceAtLeast(220.dp)
+                    val dynamicOrbSize = if (phase == VoicePhase.ERROR) {
+                        minOf(maxWidth * 0.56f, 200.dp).coerceAtLeast(160.dp)
+                    } else {
+                        minOf(maxWidth * 0.90f, 336.dp).coerceAtLeast(220.dp)
+                    }
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -554,18 +563,47 @@ fun VoiceChatOverlay(
                             }
 
                             VoicePhase.ERROR -> {
-                                Text(
-                                    text = errorMessage ?: stringResource(id = R.string.error_unknown),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFF3C8CC),
-                                    textAlign = TextAlign.Center
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(
-                                    onClick = onRetryConnect,
-                                    modifier = Modifier.testTag("voice_retry_button")
+                                val errText = errorMessage ?: stringResource(id = R.string.error_unknown)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 175.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    contentAlignment = Alignment.TopCenter
                                 ) {
-                                    Text(text = stringResource(id = R.string.action_retry))
+                                    Text(
+                                        text = errText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFF3C8CC),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(errText))
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        },
+                                        modifier = Modifier.testTag("voice_copy_error_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentCopy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(text = stringResource(id = R.string.action_copy))
+                                    }
+                                    Button(
+                                        onClick = onRetryConnect,
+                                        modifier = Modifier.testTag("voice_retry_button")
+                                    ) {
+                                        Text(text = stringResource(id = R.string.action_retry))
+                                    }
                                 }
                             }
 

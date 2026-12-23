@@ -93,11 +93,12 @@ class GeminiLiveVoiceManager(
     private var previousSpeakerphone: Boolean? = null
 
     private fun createLiveModel(
+        modelName: String,
         includeTranscriptions: Boolean,
         includeSpeechConfig: Boolean,
         includeTools: Boolean
     ) = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
-        modelName = LIVE_MODEL_NAME,
+        modelName = modelName,
         generationConfig = liveGenerationConfig {
             responseModality = ResponseModality.AUDIO
             if (includeSpeechConfig) {
@@ -120,6 +121,7 @@ class GeminiLiveVoiceManager(
     )
 
     private data class ConnectAttempt(
+        val modelName: String,
         val withTranscriptions: Boolean,
         val withSpeech: Boolean,
         val withTools: Boolean,
@@ -129,18 +131,20 @@ class GeminiLiveVoiceManager(
     private suspend fun connectWithFallback(): LiveSession {
         val attempts = buildList {
             if (toolExecutor != null) {
-                add(ConnectAttempt(true, true, true, "Kore+transcriptions+tools"))
+                add(ConnectAttempt(LIVE_MODEL_NAME, true, true, true, "4-live+Kore+transcriptions+tools"))
             }
-            add(ConnectAttempt(true, true, false, "Kore+transcriptions"))
-            add(ConnectAttempt(false, true, false, "Kore only"))
-            add(ConnectAttempt(false, false, false, "default voice minimal"))
+            add(ConnectAttempt(LIVE_MODEL_NAME, true, true, false, "4-live+Kore+transcriptions"))
+            add(ConnectAttempt(LIVE_MODEL_NAME, false, true, false, "4-live+Kore"))
+            add(ConnectAttempt("gemini-3.8-live", true, true, false, "3.8-live+Kore+transcriptions"))
+            add(ConnectAttempt("gemini-3.8-live", false, false, false, "3.8-live minimal"))
         }
         var lastError: Exception? = null
         for (attempt in attempts) {
             if (!sessionRunning.get()) throw CancellationException("Session stopped")
             try {
-                Log.d(TAG, "Connecting to Gemini Live ($LIVE_MODEL_NAME, ${attempt.label})…")
+                Log.d(TAG, "Connecting to Gemini Live (${attempt.modelName}, ${attempt.label})…")
                 return createLiveModel(
+                    modelName = attempt.modelName,
                     includeTranscriptions = attempt.withTranscriptions,
                     includeSpeechConfig = attempt.withSpeech,
                     includeTools = attempt.withTools
