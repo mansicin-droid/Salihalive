@@ -1,10 +1,13 @@
 package com.example.ui.chat
 
 import com.example.R
+import com.example.core.assistant.DeviceStatusState
+import com.example.domain.model.AssistantPreferences
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.ConnectionTestResult
 import com.example.domain.model.Conversation
 import com.example.domain.model.MessageRole
+import com.example.domain.model.ReminderItem
 import com.example.domain.model.ServerConfig
 import com.example.domain.model.SuggestionIconType
 import com.example.domain.model.SuggestionPrompt
@@ -29,7 +32,10 @@ data class ChatUiState(
     val attachedImageUri: String? = null,
     val isGenerating: Boolean = false,
     val isThinking: Boolean = false,
-    val editingMessageId: String? = null
+    val editingMessageId: String? = null,
+    val reminders: List<ReminderItem> = emptyList(),
+    val assistantPreferences: AssistantPreferences = AssistantPreferences(),
+    val deviceStatus: DeviceStatusState = DeviceStatusState()
 )
 
 /**

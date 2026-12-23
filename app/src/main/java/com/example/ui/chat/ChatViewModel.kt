@@ -1,16 +1,26 @@
 package com.example.ui.chat
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.assistant.SalihaDeviceStatusMonitor
+import com.example.core.assistant.SalihaToolExecutor
 import com.example.core.common.AppError
+import com.example.core.reminders.ReminderNotificationHelper
+import com.example.core.reminders.ReminderScheduler
+import com.example.data.local.preferences.SettingsDataStore
 import com.example.data.remote.sse.StreamEvent
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.Conversation
 import com.example.domain.model.MessageRole
+import com.example.domain.model.ReminderItem
+import com.example.domain.model.ReminderType
 import com.example.domain.model.ServerConfig
 import com.example.domain.repository.ChatHistoryRepository
 import com.example.domain.repository.ChatNetworkRepository
+import com.example.domain.repository.ReminderRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,8 +40,13 @@ import javax.inject.Inject
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ChatViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val networkRepository: ChatNetworkRepository,
-    private val historyRepository: ChatHistoryRepository
+    private val historyRepository: ChatHistoryRepository,
+    private val reminderRepository: ReminderRepository,
+    private val settingsDataStore: SettingsDataStore,
+    private val deviceStatusMonitor: SalihaDeviceStatusMonitor,
+    val toolExecutor: SalihaToolExecutor
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState(isLiveServer = true, modelLabel = "Çevrimiçi"))
@@ -65,6 +80,32 @@ class ChatViewModel @Inject constructor(
                     }
                 }
         }
+
+        viewModelScope.launch {
+            reminderRepository.observeReminders().collect { list ->
+                _uiState.update { state -> state.copy(reminders = list) }
+            }
+        }
+
+        viewModelScope.launch {
+            settingsDataStore.assistantPreferencesFlow.collect { prefs ->
+                _uiState.update { state -> state.copy(assistantPreferences = prefs) }
+            }
+        }
+
+        viewModelScope.launch {
+            deviceStatusMonitor.state.collect { status ->
+                _uiState.update { state -> state.copy(deviceStatus = status) }
+            }
+        }
+    }
+
+    fun dismissNetworkPrompt() {
+        deviceStatusMonitor.dismissNetworkPrompt()
+    }
+
+    fun dismissLowBatteryAlert() {
+        deviceStatusMonitor.dismissLowBatteryAlert()
     }
 
     fun saveServerConfig(config: ServerConfig) {
@@ -158,8 +199,65 @@ class ChatViewModel @Inject constructor(
             serverConfig = current.serverConfig,
             conversations = current.conversations,
             isLoadingHistory = current.isLoadingHistory,
-            historySearchQuery = current.historySearchQuery
+            historySearchQuery = current.historySearchQuery,
+            reminders = current.reminders,
+            assistantPreferences = current.assistantPreferences,
+            deviceStatus = current.deviceStatus
         )
+    }
+
+    fun addManualReminder(
+        type: ReminderType,
+        title: String,
+        department: String,
+        hospital: String,
+        notes: String,
+        delayMinutes: Int,
+        intervalMinutes: Int
+    ) {
+        val triggerAt = System.currentTimeMillis() + delayMinutes.coerceAtLeast(1) * 60_000L
+        val item = ReminderItem(
+            id = UUID.randomUUID().toString(),
+            type = type,
+            title = title.trim(),
+            notes = notes.trim(),
+            department = department.trim(),
+            hospital = hospital.trim(),
+            nextTriggerAtMillis = triggerAt,
+            intervalMinutes = intervalMinutes.coerceAtLeast(0),
+            isActive = true
+        )
+        viewModelScope.launch {
+            reminderRepository.saveReminder(item)
+            ReminderScheduler.schedule(appContext, item)
+        }
+    }
+
+    fun toggleReminderActive(id: String, active: Boolean) {
+        viewModelScope.launch {
+            reminderRepository.setActive(id, active)
+            val updated = reminderRepository.getById(id) ?: return@launch
+            if (active) {
+                val futureTrigger = ReminderScheduler.computeNextFutureTrigger(
+                    updated.nextTriggerAtMillis,
+                    updated.intervalMinutes
+                )
+                val ready = updated.copy(nextTriggerAtMillis = futureTrigger, isActive = true)
+                reminderRepository.updateNextTrigger(id, futureTrigger, active = true)
+                ReminderScheduler.schedule(appContext, ready)
+            } else {
+                ReminderScheduler.cancel(appContext, id)
+                ReminderNotificationHelper.cancelNotification(appContext, id)
+            }
+        }
+    }
+
+    fun deleteReminder(id: String) {
+        viewModelScope.launch {
+            ReminderScheduler.cancel(appContext, id)
+            ReminderNotificationHelper.cancelNotification(appContext, id)
+            reminderRepository.deleteReminder(id)
+        }
     }
 
     fun onLoadDemoChat() {

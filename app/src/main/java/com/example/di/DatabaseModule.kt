@@ -2,9 +2,11 @@ package com.example.di
 
 import android.content.Context
 import androidx.room.Room
+import com.example.data.local.db.AssistantDataDao
 import com.example.data.local.db.ConversationDao
 import com.example.data.local.db.LumenDatabase
 import com.example.data.local.db.MessageDao
+import com.example.data.local.db.ReminderDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -36,4 +38,12 @@ object DatabaseModule {
     @Provides
     fun provideMessageDao(database: LumenDatabase): MessageDao =
         database.messageDao()
+
+    @Provides
+    fun provideReminderDao(database: LumenDatabase): ReminderDao =
+        database.reminderDao()
+
+    @Provides
+    fun provideAssistantDataDao(database: LumenDatabase): AssistantDataDao =
+        database.assistantDataDao()
 }

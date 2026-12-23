@@ -11,16 +11,20 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.util.Log
+import com.example.core.assistant.SalihaAssistantTools
+import com.example.core.assistant.SalihaToolExecutor
 import com.example.core.firebase.ensureFirebaseInitialized
 import com.example.core.firebase.getLocalDebugAppCheckToken
 import com.example.domain.model.ServerConfig
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.AudioTranscriptionConfig
+import com.google.firebase.ai.type.FunctionResponsePart
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.InlineData
 import com.google.firebase.ai.type.InlineDataPart
 import com.google.firebase.ai.type.LiveServerContent
+import com.google.firebase.ai.type.LiveServerToolCall
 import com.google.firebase.ai.type.LiveSession
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.ResponseModality
@@ -57,10 +61,12 @@ private const val CHUNK_BYTES = 1_280 // ~40 ms @ 16 kHz, 16-bit mono PCM
 @OptIn(PublicPreviewAPI::class)
 class GeminiLiveVoiceManager(
     context: Context,
+    private val toolExecutor: SalihaToolExecutor? = null,
     private val onPhaseChanged: (VoicePhase) -> Unit,
     private val onAudioLevelChanged: (Float) -> Unit,
     private val onUserTranscript: (String) -> Unit,
     private val onAssistantTranscript: (String) -> Unit,
+    private val onAssistantAction: (String) -> Unit = {},
     private val onError: (String) -> Unit
 ) {
     private val appContext = context.applicationContext ?: context
@@ -88,7 +94,8 @@ class GeminiLiveVoiceManager(
 
     private fun createLiveModel(
         includeTranscriptions: Boolean,
-        includeSpeechConfig: Boolean
+        includeSpeechConfig: Boolean,
+        includeTools: Boolean
     ) = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
         modelName = LIVE_MODEL_NAME,
         generationConfig = liveGenerationConfig {
@@ -101,25 +108,42 @@ class GeminiLiveVoiceManager(
                 outputAudioTranscription = AudioTranscriptionConfig()
             }
         },
+        tools = if (includeTools && toolExecutor != null) SalihaAssistantTools.toolList else null,
         systemInstruction = content {
-            text(ServerConfig.LIVE_VOICE_SYSTEM_PROMPT)
+            text(
+                SalihaAssistantTools.buildDynamicPersonaPrompt(
+                    basePrompt = ServerConfig.LIVE_VOICE_SYSTEM_PROMPT,
+                    isLiveVoice = true
+                )
+            )
         }
     )
 
+    private data class ConnectAttempt(
+        val withTranscriptions: Boolean,
+        val withSpeech: Boolean,
+        val withTools: Boolean,
+        val label: String
+    )
+
     private suspend fun connectWithFallback(): LiveSession {
-        val attempts = listOf(
-            Triple(true, true, "Kore+transcriptions"),
-            Triple(false, true, "Kore only"),
-            Triple(false, false, "default voice minimal")
-        )
+        val attempts = buildList {
+            if (toolExecutor != null) {
+                add(ConnectAttempt(true, true, true, "Kore+transcriptions+tools"))
+            }
+            add(ConnectAttempt(true, true, false, "Kore+transcriptions"))
+            add(ConnectAttempt(false, true, false, "Kore only"))
+            add(ConnectAttempt(false, false, false, "default voice minimal"))
+        }
         var lastError: Exception? = null
-        for ((withTranscriptions, withSpeech, label) in attempts) {
+        for (attempt in attempts) {
             if (!sessionRunning.get()) throw CancellationException("Session stopped")
             try {
-                Log.d(TAG, "Connecting to Gemini Live ($LIVE_MODEL_NAME, $label)…")
+                Log.d(TAG, "Connecting to Gemini Live ($LIVE_MODEL_NAME, ${attempt.label})…")
                 return createLiveModel(
-                    includeTranscriptions = withTranscriptions,
-                    includeSpeechConfig = withSpeech
+                    includeTranscriptions = attempt.withTranscriptions,
+                    includeSpeechConfig = attempt.withSpeech,
+                    includeTools = attempt.withTools
                 ).connect()
             } catch (e: CancellationException) {
                 throw e
@@ -138,7 +162,7 @@ class GeminiLiveVoiceManager(
                         append(cause.message.orEmpty())
                     }
                 }
-                Log.w(TAG, "Gemini Live connect attempt ($label) failed: $msg", e)
+                Log.w(TAG, "Gemini Live connect attempt (${attempt.label}) failed: $msg", e)
                 val lower = msg.lowercase()
                 if ("app check" in lower || "401" in lower || "403" in lower || "unauthorized" in lower) {
                     throw e
@@ -316,6 +340,40 @@ class GeminiLiveVoiceManager(
                                 if (sessionRunning.get()) {
                                     emitPhase(if (isMuted.get()) VoicePhase.MUTED else VoicePhase.LISTENING)
                                     emitAudioLevel(0.08f)
+                                }
+                            }
+                        }
+
+                        is LiveServerToolCall -> {
+                            val executor = toolExecutor
+                            val calls = message.functionCalls
+                            if (executor != null && calls.isNotEmpty()) {
+                                Log.d(TAG, "Received ${calls.size} Live tool call(s)")
+                                val responses = calls.map { call ->
+                                    val result = runCatching {
+                                        executor.execute(call.name, call.args)
+                                    }.getOrElse { err ->
+                                        Log.e(TAG, "Tool execution failed for ${call.name}", err)
+                                        com.example.core.assistant.ToolExecutionResult(
+                                            response = kotlinx.serialization.json.buildJsonObject {
+                                                put("ok", kotlinx.serialization.json.JsonPrimitive(false))
+                                                put("error", kotlinx.serialization.json.JsonPrimitive(err.localizedMessage ?: "Hata oluştu"))
+                                            }
+                                        )
+                                    }
+                                    result.userBannerMessage?.let { banner ->
+                                        emitAssistantAction(banner)
+                                    }
+                                    FunctionResponsePart(
+                                        name = call.name,
+                                        response = result.response,
+                                        id = call.id
+                                    )
+                                }
+                                runCatching {
+                                    session.sendFunctionResponse(responses)
+                                }.onFailure { err ->
+                                    Log.e(TAG, "Failed sending Live function response", err)
                                 }
                             }
                         }
@@ -543,6 +601,12 @@ class GeminiLiveVoiceManager(
     private fun emitAssistantTranscript(text: String) {
         scope.launch {
             withContext(Dispatchers.Main.immediate) { onAssistantTranscript(text) }
+        }
+    }
+
+    private fun emitAssistantAction(banner: String) {
+        scope.launch {
+            withContext(Dispatchers.Main.immediate) { onAssistantAction(banner) }
         }
     }
 

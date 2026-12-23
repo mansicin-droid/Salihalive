@@ -38,11 +38,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +69,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.assistant.DeviceStatusState
+import com.example.domain.model.SalihaAuraTheme
 import com.example.domain.model.ThemeMode
+import com.example.ui.components.DeviceStatusBanners
 import com.example.ui.theme.ChatShapes
 import com.example.ui.theme.DarkBackground
 import com.example.ui.theme.LumenTheme
@@ -85,6 +92,17 @@ fun VoiceChatOverlay(
     liveTranscript: String,
     captionText: String,
     errorMessage: String?,
+    activeReminderCount: Int = 0,
+    actionBannerText: String? = null,
+    auraTheme: SalihaAuraTheme = SalihaAuraTheme.AURORA,
+    deviceStatus: DeviceStatusState = DeviceStatusState(),
+    onOpenHubClick: () -> Unit = {},
+    onOpenRemindersClick: () -> Unit = {},
+    onMinimizeClick: () -> Unit = {},
+    onOpenWifi: () -> Unit = {},
+    onOpenMobileData: () -> Unit = {},
+    onDismissNetworkPrompt: () -> Unit = {},
+    onDismissLowBatteryAlert: () -> Unit = {},
     onToggleMute: () -> Unit,
     onInterruptClick: () -> Unit,
     onRetryConnect: () -> Unit,
@@ -280,36 +298,177 @@ fun VoiceChatOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    shape = ChatShapes.Pill,
-                    color = Color.White.copy(alpha = 0.06f),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    Surface(
+                        shape = ChatShapes.Pill,
+                        color = Color.White.copy(alpha = 0.06f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f))
                     ) {
-                        Box(
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(accentColor.copy(alpha = pulseDot))
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = null,
+                                tint = accentColor.copy(alpha = 0.9f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(id = R.string.voice_live_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color(0xFFEAF0F8)
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = ChatShapes.Pill,
+                            color = Color.White.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.26f)),
                             modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(accentColor.copy(alpha = pulseDot))
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = null,
-                            tint = accentColor.copy(alpha = 0.9f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(id = R.string.voice_live_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color(0xFFEAF0F8)
-                        )
+                                .minimumInteractiveComponentSize()
+                                .clip(ChatShapes.Pill)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenHubClick()
+                                }
+                                .testTag("voice_hub_button")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "Asistan Merkezi",
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = ChatShapes.Pill,
+                            color = Color.White.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.26f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(ChatShapes.Pill)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onMinimizeClick()
+                                }
+                                .testTag("voice_mini_mode_button")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PictureInPictureAlt,
+                                    contentDescription = stringResource(id = R.string.mini_mode_title),
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = ChatShapes.Pill,
+                            color = Color.White.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.26f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(ChatShapes.Pill)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenRemindersClick()
+                                }
+                                .testTag("voice_reminders_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Alarm,
+                                    contentDescription = stringResource(id = R.string.reminders_title),
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                if (activeReminderCount > 0) {
+                                    Text(
+                                        text = activeReminderCount.toString(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color(0xFFEAF0F8)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
+
+                AnimatedVisibility(
+                    visible = !actionBannerText.isNullOrBlank(),
+                    enter = fadeIn(tween(260)) + slideInVertically { -it / 2 },
+                    exit = fadeOut(tween(240)) + slideOutVertically { -it / 2 }
+                ) {
+                    Surface(
+                        shape = ChatShapes.Pill,
+                        color = accentColor.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .clickable(onClick = onOpenRemindersClick)
+                            .testTag("voice_action_banner")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = actionBannerText.orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFFEAF0F8)
+                            )
+                        }
+                    }
+                }
+
+                DeviceStatusBanners(
+                    status = deviceStatus,
+                    onOpenWifi = onOpenWifi,
+                    onOpenMobileData = onOpenMobileData,
+                    onDismissNetwork = onDismissNetworkPrompt,
+                    onDismissBattery = onDismissLowBatteryAlert,
+                    darkOverlayStyle = true,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
 
                 BoxWithConstraints(
                     contentAlignment = Alignment.Center,
@@ -330,6 +489,7 @@ fun VoiceChatOverlay(
                             phase = phase,
                             audioLevel = audioLevel,
                             isMuted = isMuted,
+                            auraTheme = auraTheme,
                             orbSize = dynamicOrbSize,
                             modifier = Modifier
                                 .clip(CircleShape)

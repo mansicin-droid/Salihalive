@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.model.SalihaAuraTheme
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -74,6 +75,8 @@ fun VoiceOrbView(
     audioLevel: Float,
     modifier: Modifier = Modifier,
     isMuted: Boolean = false,
+    isFloatingMini: Boolean = false,
+    auraTheme: SalihaAuraTheme = SalihaAuraTheme.AURORA,
     orbSize: Dp = 320.dp
 ) {
     val isAlertState = isMuted || phase == VoicePhase.MUTED ||
@@ -81,27 +84,35 @@ fun VoiceOrbView(
     val isAvatarPaused = isAlertState || phase == VoicePhase.IDLE
     val showAmbientEffects = phase != VoicePhase.IDLE || isAlertState
 
+    val (base1, base2, base3) = when (auraTheme) {
+        SalihaAuraTheme.AURORA -> Triple(Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6))
+        SalihaAuraTheme.NIGHT_CALM -> Triple(Color(0xFF60A5FA), Color(0xFF4F46E5), Color(0xFF2DD4BF))
+        SalihaAuraTheme.WINTER -> Triple(Color(0xFF67E8F9), Color(0xFF93C5FD), Color(0xFFE0F2FE))
+        SalihaAuraTheme.SUNSET -> Triple(Color(0xFFFB923C), Color(0xFFF472B6), Color(0xFFA78BFA))
+        SalihaAuraTheme.FESTIVE -> Triple(Color(0xFFFBBF24), Color(0xFF34D399), Color(0xFF38BDF8))
+    }
+
     // Fazlar arası yumuşak ve canlı renk geçişleri (sessiz/hata durumunda kırmızı tonlar)
     val targetColor1 = when {
         isAlertState -> Color(0xFFFB7185)             // Canlı gül-kırmızı
-        phase == VoicePhase.SPEAKING -> Color(0xFF22D3EE)
-        phase == VoicePhase.CONNECTING -> Color(0xFF38BDF8)
-        phase == VoicePhase.LISTENING -> Color(0xFF38BDF8)
-        else -> Color(0xFF60A5FA)
+        phase == VoicePhase.SPEAKING -> base3
+        phase == VoicePhase.CONNECTING -> base1
+        phase == VoicePhase.LISTENING -> base1
+        else -> base1
     }
     val targetColor2 = when {
         isAlertState -> Color(0xFFE11D48)             // Zengin kızıl
-        phase == VoicePhase.SPEAKING -> Color(0xFFA78BFA)
-        phase == VoicePhase.CONNECTING -> Color(0xFF8B5CF6)
-        phase == VoicePhase.LISTENING -> Color(0xFF818CF8)
-        else -> Color(0xFF6366F1)
+        phase == VoicePhase.SPEAKING -> base2
+        phase == VoicePhase.CONNECTING -> base2
+        phase == VoicePhase.LISTENING -> base2
+        else -> base2
     }
     val targetColor3 = when {
         isAlertState -> Color(0xFF9F1239)             // Derin yakut
-        phase == VoicePhase.SPEAKING -> Color(0xFFF472B6)
-        phase == VoicePhase.CONNECTING -> Color(0xFF2DD4BF)
-        phase == VoicePhase.LISTENING -> Color(0xFF22D3EE)
-        else -> Color(0xFF3B82F6)
+        phase == VoicePhase.SPEAKING -> base1
+        phase == VoicePhase.CONNECTING -> base3
+        phase == VoicePhase.LISTENING -> base3
+        else -> base3
     }
 
     val colorAnimSpec = tween<Color>(durationMillis = 650, easing = FastOutSlowInEasing)
@@ -474,7 +485,7 @@ fun VoiceOrbView(
                     )
                 }
                 .clip(CircleShape)
-                .background(AvatarEdgeTwilight)
+                .background(if (isFloatingMini) Color.Transparent else AvatarEdgeTwilight)
         ) {
             // 1. Temel kare: Sakin yüz (kapalı ağız)
             Image(

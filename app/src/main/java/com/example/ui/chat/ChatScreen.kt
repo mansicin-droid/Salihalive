@@ -1,9 +1,13 @@
 package com.example.ui.chat
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -43,6 +47,8 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +62,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -85,17 +92,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.assistant.SalihaDeviceActions
+import com.example.core.assistant.SalihaToolExecutor
+import com.example.core.floating.SalihaFloatingService
+import com.example.core.floating.SalihaWakeWordListener
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageRole
+import com.example.domain.model.ReminderType
 import com.example.domain.model.ServerConfig
 import com.example.domain.model.ThemeMode
+import com.example.ui.components.DeviceStatusBanners
+import com.example.ui.hub.AssistantHubSheet
+import com.example.ui.reminders.RemindersSheet
 import com.example.ui.theme.ChatShapes
 import com.example.ui.theme.LumenTheme
 import com.example.ui.voice.GeminiLiveVoiceManager
+import com.example.ui.voice.InAppMiniAvatar
 import com.example.ui.voice.VoiceChatOverlay
 import com.example.ui.voice.VoicePhase
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -135,6 +155,12 @@ fun ChatRoute(
         onTestServerConnection = viewModel::testServerConnection,
         onSaveServerConfig = viewModel::saveServerConfig,
         onClearConnectionTest = viewModel::clearConnectionTestResult,
+        toolExecutor = viewModel.toolExecutor,
+        onToggleReminderActive = viewModel::toggleReminderActive,
+        onDeleteReminder = viewModel::deleteReminder,
+        onAddManualReminder = viewModel::addManualReminder,
+        onDismissNetworkPrompt = viewModel::dismissNetworkPrompt,
+        onDismissLowBatteryAlert = viewModel::dismissLowBatteryAlert,
         modifier = modifier
     )
 }
@@ -168,6 +194,12 @@ fun ChatScreen(
     onTestServerConnection: (ServerConfig) -> Unit = {},
     onSaveServerConfig: (ServerConfig) -> Unit = {},
     onClearConnectionTest: () -> Unit = {},
+    toolExecutor: SalihaToolExecutor? = null,
+    onToggleReminderActive: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteReminder: (String) -> Unit = {},
+    onAddManualReminder: (ReminderType, String, String, String, String, Int, Int) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDismissNetworkPrompt: () -> Unit = {},
+    onDismissLowBatteryAlert: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -185,58 +217,125 @@ fun ChatScreen(
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showServerSheet by remember { mutableStateOf(false) }
+    var showRemindersSheet by remember { mutableStateOf(false) }
+    var showAssistantHub by remember { mutableStateOf(false) }
+
+    var hasNotificationPermission by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching {
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                }.getOrDefault(false)
+            } else {
+                true
+            }
+        )
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted
+    }
+
+    val requestNotificationPermissionIfNeeded: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+            runCatching {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     val isPreview = LocalInspectionMode.current
     var hasAutoOpenedVoice by rememberSaveable { mutableStateOf(false) }
 
     // Saliha Live (Gemini Live kadın sesi: "Kore" — anahtarsız Firebase AI Logic) durumu
     var isVoiceOpen by remember { mutableStateOf(false) }
+    var isInAppMiniMode by remember { mutableStateOf(false) }
+    var isInAppMiniAwake by remember { mutableStateOf(false) }
+    var showMiniModePermissionDialog by remember { mutableStateOf(false) }
+    var pendingOverlayLaunch by remember { mutableStateOf(false) }
     var voicePhase by remember { mutableStateOf(VoicePhase.IDLE) }
     var isVoiceMuted by remember { mutableStateOf(false) }
     var voiceAudioLevel by remember { mutableFloatStateOf(0f) }
     var voiceLiveTranscript by remember { mutableStateOf("") }
     var voiceCaption by remember { mutableStateOf("") }
+    var voiceActionBanner by remember { mutableStateOf<String?>(null) }
     var voiceErrorMessage by remember { mutableStateOf<String?>(null) }
 
-    val latestVoiceOpen by rememberUpdatedState(isVoiceOpen)
+    val latestVoiceActive by rememberUpdatedState(isVoiceOpen || (isInAppMiniMode && isInAppMiniAwake))
+
+    LaunchedEffect(voiceActionBanner) {
+        if (!voiceActionBanner.isNullOrBlank()) {
+            delay(4_000L)
+            voiceActionBanner = null
+        }
+    }
 
     val voiceContext = remember(context) { context.applicationContext ?: context }
-    val voiceManager = remember(voiceContext) {
+    val voiceManager = remember(voiceContext, toolExecutor) {
         GeminiLiveVoiceManager(
             context = voiceContext,
+            toolExecutor = toolExecutor,
             onPhaseChanged = { nextPhase ->
-                if (latestVoiceOpen) {
+                if (latestVoiceActive) {
                     voicePhase = nextPhase
                 }
             },
             onAudioLevelChanged = { level ->
-                if (latestVoiceOpen) {
+                if (latestVoiceActive) {
                     voiceAudioLevel = level
                 }
             },
             onUserTranscript = { transcript ->
-                if (latestVoiceOpen) {
+                if (latestVoiceActive) {
                     voiceLiveTranscript = transcript
                 }
             },
             onAssistantTranscript = { transcript ->
-                if (latestVoiceOpen) {
+                if (latestVoiceActive) {
                     voiceCaption = transcript
                 }
             },
+            onAssistantAction = { banner ->
+                if (latestVoiceActive) {
+                    voiceActionBanner = banner
+                }
+                requestNotificationPermissionIfNeeded()
+            },
             onError = { message ->
-                if (latestVoiceOpen) {
+                if (latestVoiceActive) {
                     voiceErrorMessage = message
                 }
             }
         )
     }
 
-    DisposableEffect(voiceManager) {
-        onDispose { voiceManager.release() }
+    val inAppWakeWordListener = remember(voiceContext) {
+        SalihaWakeWordListener(
+            context = voiceContext,
+            onWakeWordDetected = {
+                isInAppMiniAwake = true
+                voiceErrorMessage = null
+                isVoiceMuted = false
+                voicePhase = VoicePhase.CONNECTING
+                voiceManager.startSession()
+            }
+        )
+    }
+
+    DisposableEffect(voiceManager, inAppWakeWordListener) {
+        onDispose {
+            inAppWakeWordListener.stop()
+            voiceManager.release()
+        }
     }
 
     val startVoiceSession: () -> Unit = {
+        inAppWakeWordListener.stop()
         voiceErrorMessage = null
         voiceLiveTranscript = ""
         voiceCaption = ""
@@ -246,7 +345,10 @@ fun ChatScreen(
     }
 
     val closeVoiceSession: () -> Unit = {
+        inAppWakeWordListener.stop()
         isVoiceOpen = false
+        isInAppMiniMode = false
+        isInAppMiniAwake = false
         voiceManager.stopSession()
         voicePhase = VoicePhase.IDLE
         isVoiceMuted = false
@@ -254,6 +356,39 @@ fun ChatScreen(
         voiceLiveTranscript = ""
         voiceCaption = ""
         voiceErrorMessage = null
+    }
+
+    val launchSystemFloatingMini: () -> Unit = {
+        inAppWakeWordListener.stop()
+        isVoiceOpen = false
+        isInAppMiniMode = false
+        isInAppMiniAwake = false
+        voiceManager.stopSession()
+        requestNotificationPermissionIfNeeded()
+        SalihaFloatingService.start(voiceContext, startAwake = true)
+        (context as? Activity)?.moveTaskToBack(true)
+    }
+
+    val onMinimizeToMiniMode: () -> Unit = {
+        if (Settings.canDrawOverlays(context)) {
+            launchSystemFloatingMini()
+        } else {
+            showMiniModePermissionDialog = true
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, pendingOverlayLaunch) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && pendingOverlayLaunch) {
+                pendingOverlayLaunch = false
+                if (Settings.canDrawOverlays(context)) {
+                    launchSystemFloatingMini()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     BackHandler(enabled = isVoiceOpen) {
@@ -354,6 +489,19 @@ fun ChatScreen(
                 },
                 onRenameConversation = onRenameConversation,
                 onDeleteConversation = onDeleteConversation,
+                activeReminderCount = uiState.reminders.count { it.isActive },
+                onOpenHubClick = {
+                    scope.launch {
+                        drawerState.close()
+                        showAssistantHub = true
+                    }
+                },
+                onOpenRemindersClick = {
+                    scope.launch {
+                        drawerState.close()
+                        showRemindersSheet = true
+                    }
+                },
                 onOpenSettingsClick = {
                     scope.launch {
                         drawerState.close()
@@ -474,6 +622,18 @@ fun ChatScreen(
                 .imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            DeviceStatusBanners(
+                status = uiState.deviceStatus,
+                onOpenWifi = { SalihaDeviceActions.openWifiPanel(context) },
+                onOpenMobileData = { SalihaDeviceActions.openMobileDataPanel(context) },
+                onDismissNetwork = onDismissNetworkPrompt,
+                onDismissBattery = onDismissLowBatteryAlert,
+                darkOverlayStyle = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -625,6 +785,21 @@ fun ChatScreen(
         liveTranscript = voiceLiveTranscript,
         captionText = voiceCaption,
         errorMessage = voiceErrorMessage,
+        activeReminderCount = uiState.reminders.count { it.isActive },
+        actionBannerText = voiceActionBanner,
+        auraTheme = uiState.assistantPreferences.auraTheme,
+        deviceStatus = uiState.deviceStatus,
+        onOpenHubClick = {
+            showAssistantHub = true
+        },
+        onOpenRemindersClick = {
+            showRemindersSheet = true
+        },
+        onMinimizeClick = onMinimizeToMiniMode,
+        onOpenWifi = { SalihaDeviceActions.openWifiPanel(context) },
+        onOpenMobileData = { SalihaDeviceActions.openMobileDataPanel(context) },
+        onDismissNetworkPrompt = onDismissNetworkPrompt,
+        onDismissLowBatteryAlert = onDismissLowBatteryAlert,
         onToggleMute = {
             isVoiceMuted = !isVoiceMuted
             voiceManager.setMuted(isVoiceMuted)
@@ -647,6 +822,111 @@ fun ChatScreen(
             closeVoiceSession()
         }
     )
+
+    InAppMiniAvatar(
+        visible = isInAppMiniMode && !isVoiceOpen,
+        isAwake = isInAppMiniAwake,
+        phase = voicePhase,
+        audioLevel = voiceAudioLevel,
+        isMuted = isVoiceMuted,
+        auraTheme = uiState.assistantPreferences.auraTheme,
+        showSubtitleBubble = uiState.assistantPreferences.miniSubtitleBubble,
+        captionText = when {
+            uiState.deviceStatus.showLowBatteryAlert && !uiState.deviceStatus.isCharging ->
+                "Şarj %${uiState.deviceStatus.batteryPercent} — Şarja tak!"
+            uiState.deviceStatus.showNetworkPrompt && uiState.deviceStatus.isBothDisconnected ->
+                "WiFi ve mobil veri kapalı — hangisini açayım?"
+            else -> voiceCaption
+        },
+        onWakeUp = {
+            isInAppMiniAwake = true
+            startVoiceSession()
+        },
+        onSleep = {
+            isInAppMiniAwake = false
+            voiceManager.stopSession()
+            voicePhase = VoicePhase.IDLE
+            voiceAudioLevel = 0f
+            inAppWakeWordListener.start()
+        },
+        onToggleMute = {
+            isVoiceMuted = !isVoiceMuted
+            voiceManager.setMuted(isVoiceMuted)
+        },
+        onExpand = {
+            isInAppMiniMode = false
+            isVoiceOpen = true
+            if (!isInAppMiniAwake) {
+                isInAppMiniAwake = true
+                startVoiceSession()
+            }
+        },
+        onClose = { closeVoiceSession() },
+        modifier = Modifier.align(Alignment.BottomEnd)
+    )
+
+    if (showMiniModePermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showMiniModePermissionDialog = false },
+            title = { Text(stringResource(id = R.string.mini_mode_dialog_title)) },
+            text = { Text(stringResource(id = R.string.mini_mode_dialog_desc)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showMiniModePermissionDialog = false
+                        pendingOverlayLaunch = true
+                        val overlayIntent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        runCatching { context.startActivity(overlayIntent) }
+                    }
+                ) {
+                    Text(stringResource(id = R.string.mini_mode_grant_overlay))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showMiniModePermissionDialog = false
+                        isVoiceOpen = false
+                        isInAppMiniMode = true
+                        isInAppMiniAwake = true
+                    }
+                ) {
+                    Text(stringResource(id = R.string.mini_mode_in_app))
+                }
+            }
+        )
+    }
+
+    if (showRemindersSheet) {
+        RemindersSheet(
+            reminders = uiState.reminders,
+            hasNotificationPermission = hasNotificationPermission,
+            onRequestNotificationPermission = requestNotificationPermissionIfNeeded,
+            onToggleActive = { id, active ->
+                onToggleReminderActive(id, active)
+                if (active) requestNotificationPermissionIfNeeded()
+            },
+            onDeleteReminder = onDeleteReminder,
+            onAddManualReminder = { type, title, department, hospital, notes, delayMin, intervalMin ->
+                onAddManualReminder(type, title, department, hospital, notes, delayMin, intervalMin)
+                requestNotificationPermissionIfNeeded()
+            },
+            onDismiss = { showRemindersSheet = false }
+        )
+    }
+
+    if (showAssistantHub) {
+        AssistantHubSheet(
+            onDailySummaryToChat = {
+                isVoiceOpen = false
+                onSuggestionClick("Bugünkü özetimi çıkar")
+            },
+            onDismiss = { showAssistantHub = false }
+        )
+    }
     }
     }
 }

@@ -175,4 +175,33 @@
     <string name="settings_clear_history">Clear all chat history</string>
     <string name="settings_clear_history_confirm">All saved chats on this device will be permanently deleted. Continue?</string>
     <string name="settings_history_cleared">Chat history cleared</string>
+
+    <!-- Personal Assistant Reminders & Appointments -->
+    <string name="reminders_title">Reminders &amp; Appointments</string>
+    <string name="reminders_sheet_title">Reminders &amp; Appointments</string>
+    <string name="reminders_sheet_subtitle">Medication, appointment, and daily alerts fire even when the app is closed.</string>
+    <string name="reminders_add">Add</string>
+    <string name="reminders_permission_title">Notifications disabled</string>
+    <string name="reminders_permission_desc">Allow notifications to receive background medication and appointment alerts.</string>
+    <string name="reminders_empty_title">No reminders yet</string>
+    <string name="reminders_empty_desc">Tell Saliha \"I need to take medicine every 8 hours\" or \"book me an appointment\" to get started.</string>
+    <string name="reminders_type_medication">Medication</string>
+    <string name="reminders_type_appointment">Appointment</string>
+    <string name="reminders_type_general">General</string>
+    <string name="reminders_add_to_calendar">Add to Calendar</string>
+    <string name="reminders_dialog_title">New Reminder</string>
+    <string name="reminders_field_title">Title (e.g. Antibiotic)</string>
+    <string name="reminders_field_department">Department (e.g. Cardiology)</string>
+    <string name="reminders_field_hospital">Hospital (optional)</string>
+    <string name="reminders_field_repeat">Repeat interval</string>
+    <string name="reminders_field_notes">Note (optional)</string>
+
+    <!-- Mini Mode (Transparent Floating Avatar) -->
+    <string name="mini_mode_title">Mini Mode</string>
+    <string name="mini_mode_dialog_title">Transparent Mini Mode</string>
+    <string name="mini_mode_dialog_desc">Grant Display Over Other Apps permission to float Saliha as a transparent mini avatar over other apps and wake her up by saying \"Saliha\". Or use in-app mini mode right now.</string>
+    <string name="mini_mode_grant_overlay">Grant Overlay Permission</string>
+    <string name="mini_mode_in_app">In-App Mini Mode</string>
+    <string name="mini_mode_sleep">Sleep mode</string>
+    <string name="mini_mode_expand">Open fullscreen</string>
 </resources>

@@ -175,4 +175,33 @@
     <string name="settings_clear_history">Tüm sohbet geçmişini temizle</string>
     <string name="settings_clear_history_confirm">Cihazdaki tüm kayıtlı sohbetler kalıcı olarak silinecek. Emin misiniz?</string>
     <string name="settings_history_cleared">Sohbet geçmişi temizlendi</string>
+
+    <!-- Kişisel Asistan Hatırlatmalar & Randevular -->
+    <string name="reminders_title">Hatırlatmalar &amp; Randevular</string>
+    <string name="reminders_sheet_title">Hatırlatmalar &amp; Randevular</string>
+    <string name="reminders_sheet_subtitle">İlaç, randevu ve günlük planların uygulama kapalıyken de hatırlatılır.</string>
+    <string name="reminders_add">Ekle</string>
+    <string name="reminders_permission_title">Bildirim izni kapalı</string>
+    <string name="reminders_permission_desc">Arka planda ilaç ve randevu uyarısı alabilmek için bildirimlere izin ver.</string>
+    <string name="reminders_empty_title">Henüz hatırlatma yok</string>
+    <string name="reminders_empty_desc">Saliha\'ya \"her 8 saatte bir ilaç almam lazım\" veya \"bana randevu al\" diyerek başlayabilirsin.</string>
+    <string name="reminders_type_medication">İlaç</string>
+    <string name="reminders_type_appointment">Randevu</string>
+    <string name="reminders_type_general">Genel</string>
+    <string name="reminders_add_to_calendar">Takvime Ekle</string>
+    <string name="reminders_dialog_title">Yeni Hatırlatma</string>
+    <string name="reminders_field_title">Başlık (ör. Antibiyotik)</string>
+    <string name="reminders_field_department">Bölüm (ör. Kardiyoloji)</string>
+    <string name="reminders_field_hospital">Hastane (opsiyonel)</string>
+    <string name="reminders_field_repeat">Tekrar aralığı</string>
+    <string name="reminders_field_notes">Not (opsiyonel)</string>
+
+    <!-- Mini Mod (Şeffaf Yüzen Avatar) -->
+    <string name="mini_mode_title">Mini Mod</string>
+    <string name="mini_mode_dialog_title">Şeffaf Mini Mod</string>
+    <string name="mini_mode_dialog_desc">Saliha\'yı diğer uygulamaların üzerinde şeffaf küçük bir avatar olarak görmek ve başka işler yaparken \"Saliha\" diyerek uyandırmak için üstte gösterme izni verin. İsterseniz şimdilik uygulama içi mini modu kullanabilirsiniz.</string>
+    <string name="mini_mode_grant_overlay">Üstte Gösterme İzni Ver</string>
+    <string name="mini_mode_in_app">Uygulama İçi Mini Mod</string>
+    <string name="mini_mode_sleep">Uykuya al</string>
+    <string name="mini_mode_expand">Tam ekran aç</string>
 </resources>

@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
+import com.example.core.assistant.SalihaAssistantTools
+import com.example.core.assistant.SalihaToolExecutor
 import com.example.core.common.AppError
 import com.example.core.firebase.ensureFirebaseInitialized
 import com.example.core.firebase.getLocalDebugAppCheckToken
@@ -17,6 +19,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.FunctionResponsePart
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ServerException
@@ -24,6 +27,8 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -70,14 +75,16 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
  */
 @Singleton
 class GeminiChatClient @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val toolExecutor: SalihaToolExecutor
 ) {
     private fun createModel(
         modelName: String,
         level: ThinkingLevel,
         systemPrompt: String,
         temperature: Float,
-        maxTokens: Int?
+        maxTokens: Int?,
+        includeTools: Boolean = true
     ): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
@@ -90,46 +97,26 @@ class GeminiChatClient @Inject constructor(
                     thinkingLevel = level
                 }
             },
+            tools = if (includeTools) SalihaAssistantTools.toolList else null,
             systemInstruction = content {
-                text(systemPrompt.ifBlank { ServerConfig.DEFAULT_SYSTEM_PROMPT })
+                val base = systemPrompt.ifBlank { ServerConfig.DEFAULT_SYSTEM_PROMPT }
+                text(
+                    if (includeTools) {
+                        SalihaAssistantTools.buildDynamicPersonaPrompt(base, isLiveVoice = false)
+                    } else {
+                        base
+                    }
+                )
             }
         )
-
-    private val defaultPrimaryModel by lazy {
-        createModel(
-            modelName = PRIMARY_MODEL,
-            level = ThinkingLevel.LOW,
-            systemPrompt = ServerConfig.DEFAULT_SYSTEM_PROMPT,
-            temperature = 0.7f,
-            maxTokens = null
-        )
-    }
-
-    private val defaultFallbackModel by lazy {
-        createModel(
-            modelName = FALLBACK_MODEL,
-            level = ThinkingLevel.MINIMAL,
-            systemPrompt = ServerConfig.DEFAULT_SYSTEM_PROMPT,
-            temperature = 0.7f,
-            maxTokens = null
-        )
-    }
 
     private fun resolveModels(
         systemPrompt: String,
         temperature: Float,
         maxTokens: Int?
-    ): Pair<GenerativeModel, GenerativeModel> {
-        val isDefault = systemPrompt.trim() == ServerConfig.DEFAULT_SYSTEM_PROMPT &&
-            kotlin.math.abs(temperature - 0.7f) < 0.01f &&
-            maxTokens == null
-        return if (isDefault) {
-            defaultPrimaryModel to defaultFallbackModel
-        } else {
-            createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemPrompt, temperature, maxTokens) to
-                createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemPrompt, temperature, maxTokens)
-        }
-    }
+    ): Pair<GenerativeModel, GenerativeModel> =
+        createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemPrompt, temperature, maxTokens) to
+            createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemPrompt, temperature, maxTokens)
 
     private fun isTransientAiFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) {
@@ -209,11 +196,46 @@ class GeminiChatClient @Inject constructor(
             val totalChars = runWithFallback(primary, fallback) { model ->
                 val chat = model.startChat(history = priorHistory)
                 var emittedChars = 0
-                chat.sendMessageStream(latestContent).collect { chunk ->
-                    val delta = chunk.text
-                    if (!delta.isNullOrEmpty()) {
-                        emittedChars += delta.length
-                        emit(StreamEvent.Token(delta))
+                var pendingInput: Content = latestContent
+                var round = 0
+                val maxToolRounds = 4
+
+                while (round < maxToolRounds) {
+                    round++
+                    val pendingToolCalls = mutableListOf<com.google.firebase.ai.type.FunctionCallPart>()
+                    chat.sendMessageStream(pendingInput).collect { chunk ->
+                        val delta = chunk.text
+                        if (!delta.isNullOrEmpty()) {
+                            emittedChars += delta.length
+                            emit(StreamEvent.Token(delta))
+                        }
+                        if (chunk.functionCalls.isNotEmpty()) {
+                            pendingToolCalls.addAll(chunk.functionCalls)
+                        }
+                    }
+
+                    if (pendingToolCalls.isEmpty()) break
+
+                    val responseParts = pendingToolCalls.map { call ->
+                        val result = runCatching {
+                            toolExecutor.execute(call.name, call.args)
+                        }.getOrElse { err ->
+                            Log.e(TAG, "Chat tool execution failed for ${call.name}", err)
+                            com.example.core.assistant.ToolExecutionResult(
+                                response = buildJsonObject {
+                                    put("ok", JsonPrimitive(false))
+                                    put("error", JsonPrimitive(err.localizedMessage ?: "Hata oluştu"))
+                                }
+                            )
+                        }
+                        FunctionResponsePart(
+                            name = call.name,
+                            response = result.response,
+                            id = call.id
+                        )
+                    }
+                    pendingInput = content("function") {
+                        responseParts.forEach { part(it) }
                     }
                 }
                 emittedChars
@@ -243,7 +265,9 @@ class GeminiChatClient @Inject constructor(
         }
         val start = System.currentTimeMillis()
         return try {
-            val reply = runWithFallback(defaultPrimaryModel, defaultFallbackModel) { model ->
+            val primaryPing = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, ServerConfig.DEFAULT_SYSTEM_PROMPT, 0.7f, null, includeTools = false)
+            val fallbackPing = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, ServerConfig.DEFAULT_SYSTEM_PROMPT, 0.7f, null, includeTools = false)
+            val reply = runWithFallback(primaryPing, fallbackPing) { model ->
                 model.generateContent("Sadece 'Hazır' yaz.")
             }
             val elapsed = System.currentTimeMillis() - start
